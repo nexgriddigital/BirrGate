@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Smartphone } from 'lucide-react';
+import { Check, Copy, Receipt, Smartphone } from 'lucide-react';
 import { parseTelebirrSms } from '@/lib/telebirr-parser';
 import { formatEtb } from '@/lib/api-keys';
 import { SmsMatchStatusText } from './StatusIndicator';
 import type {
   MerchantProject,
+  ReceiptRecord,
   SmsConfirmationRecord,
   TransactionRecord,
   WebhookLogRecord,
@@ -23,7 +24,12 @@ interface AndroidVerifierViewProps {
     project: MerchantProject;
     smsText: string;
     deviceId: string;
-  }) => Promise<{ matchReason: string; matchStatus: string }>;
+  }) => Promise<{
+    matchReason: string;
+    matchStatus: string;
+    receipt?: ReceiptRecord;
+  }>;
+  onViewReceipt?: (receipt: ReceiptRecord) => void;
 }
 
 export function AndroidVerifierView({
@@ -34,6 +40,7 @@ export function AndroidVerifierView({
   webhookLogs,
   prefillTx,
   onConfirmSms,
+  onViewReceipt,
 }: AndroidVerifierViewProps) {
   const defaultPending = useMemo(
     () =>
@@ -61,6 +68,7 @@ export function AndroidVerifierView({
   const [resultBanner, setResultBanner] = useState<{
     status: string;
     message: string;
+    receipt?: ReceiptRecord;
   } | null>(null);
   const [copiedKotlin, setCopiedKotlin] = useState(false);
 
@@ -118,7 +126,11 @@ export function AndroidVerifierView({
         smsText,
         deviceId: deviceId.trim() || 'android-telebirr-pos-01',
       });
-      setResultBanner({ status: res.matchStatus, message: res.matchReason });
+      setResultBanner({
+        status: res.matchStatus,
+        message: res.matchReason,
+        receipt: res.receipt,
+      });
     } catch (err) {
       setResultBanner({
         status: 'error',
@@ -248,7 +260,7 @@ val request = Request.Builder()
           {resultBanner && (
             <div
               role="status"
-              className={`p-3.5 rounded-lg border text-xs font-medium ${
+              className={`p-3.5 rounded-lg border text-xs font-medium flex flex-wrap items-center justify-between gap-3 ${
                 resultBanner.status === 'matched'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : resultBanner.status === 'amount_mismatch' || resultBanner.status === 'error'
@@ -256,7 +268,17 @@ val request = Request.Builder()
                     : 'bg-amber-50 border-amber-200 text-amber-900'
               }`}
             >
-              {resultBanner.message}
+              <span>{resultBanner.message}</span>
+              {resultBanner.receipt && onViewReceipt && (
+                <button
+                  type="button"
+                  onClick={() => onViewReceipt(resultBanner.receipt!)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md shrink-0"
+                >
+                  <Receipt className="w-3.5 h-3.5" />
+                  View Receipt ({resultBanner.receipt.receiptNumber})
+                </button>
+              )}
             </div>
           )}
 

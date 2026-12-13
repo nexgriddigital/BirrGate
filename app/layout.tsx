@@ -26,6 +26,11 @@ export const metadata: Metadata = {
   title: 'BirrGate — Telebirr Payment Gateway',
   description:
     'Multi-project Ethiopian Telebirr payment gateway with API key management, hosted checkout, webhook logs, and Android SMS confirmation API.',
+  icons: {
+    icon: '/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg',
+    shortcut: '/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg',
+    apple: '/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg',
+  },
   openGraph: {
     title: 'BirrGate — Telebirr Payment Gateway',
     description:

@@ -1,5 +1,9 @@
 import crypto from 'node:crypto';
-import type { CheckoutSessionRecord, TransactionRecord } from './types';
+import type {
+  CheckoutSessionRecord,
+  ReceiptRecord,
+  TransactionRecord,
+} from './types';
 
 let fallbackSecret: string | null = null;
 
@@ -83,6 +87,7 @@ interface GatewayMemoryStore {
   sessions: Map<string, CheckoutSessionRecord>;
   transactions: Map<string, TransactionRecord>;
   incomingSms: Map<string, IncomingAndroidSms[]>;
+  receipts: Map<string, ReceiptRecord>;
 }
 
 declare global {
@@ -95,7 +100,10 @@ export function getMemoryStore(): GatewayMemoryStore {
       sessions: new Map<string, CheckoutSessionRecord>(),
       transactions: new Map<string, TransactionRecord>(),
       incomingSms: new Map<string, IncomingAndroidSms[]>(),
+      receipts: new Map<string, ReceiptRecord>(),
     };
+  } else if (!globalThis.__birrgateMemoryStore.receipts) {
+    globalThis.__birrgateMemoryStore.receipts = new Map<string, ReceiptRecord>();
   }
   return globalThis.__birrgateMemoryStore;
 }

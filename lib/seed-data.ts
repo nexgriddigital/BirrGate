@@ -1,5 +1,6 @@
 import type {
   MerchantProject,
+  ReceiptRecord,
   SmsConfirmationRecord,
   TransactionRecord,
   WebhookLogRecord,
@@ -10,6 +11,7 @@ export interface SandboxState {
   transactions: TransactionRecord[];
   smsConfirmations: SmsConfirmationRecord[];
   webhookLogs: WebhookLogRecord[];
+  receipts: ReceiptRecord[];
 }
 
 export function createInitialSandboxState(): SandboxState {
@@ -18,5 +20,7 @@ export function createInitialSandboxState(): SandboxState {
     transactions: [],
     smsConfirmations: [],
     webhookLogs: [],
+    receipts: [],
   };
 }
+

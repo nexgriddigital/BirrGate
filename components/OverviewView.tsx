@@ -8,32 +8,41 @@ import {
   Copy,
   KeyRound,
   Plus,
+  Receipt,
   Smartphone,
 } from 'lucide-react';
 import { formatEtb } from '@/lib/api-keys';
 import { TransactionStatusText } from './StatusIndicator';
-import type { MerchantProject, TransactionRecord } from '@/lib/types';
+import type {
+  MerchantProject,
+  ReceiptRecord,
+  TransactionRecord,
+} from '@/lib/types';
 
 interface OverviewViewProps {
   projects: MerchantProject[];
   activeProject: MerchantProject | null;
   transactions: TransactionRecord[];
+  receipts?: ReceiptRecord[];
   onOpenNewPayment: () => void;
   onOpenNewProject: () => void;
   onNavigateTab: (
     tab: 'overview' | 'projects' | 'transactions' | 'android' | 'docs'
   ) => void;
   onSelectTransaction: (tx: TransactionRecord) => void;
+  onOpenReceipt?: (tx: TransactionRecord) => void;
 }
 
 export function OverviewView({
   projects,
   activeProject,
   transactions,
+  receipts = [],
   onOpenNewPayment,
   onOpenNewProject,
   onNavigateTab,
   onSelectTransaction,
+  onOpenReceipt,
 }: OverviewViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -314,9 +323,27 @@ export function OverviewView({
                     <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
                       {formatEtb(tx.amount)}
                     </td>
-                    <td className="py-3 px-6 text-right whitespace-nowrap">
+                    <td className="py-3 px-6 text-right whitespace-nowrap space-x-3">
+                      {tx.status === 'paid' && onOpenReceipt && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenReceipt(tx)}
+                          title={
+                            receipts.find((r) => r.txRef === tx.txRef)?.receiptNumber ||
+                            'View Receipt'
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-emerald-700 hover:underline"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          Receipt
+                        </button>
+                      )}
                       <Link
-                        href={`/pay/${tx.txRef}`}
+                        href={
+                          tx.checkoutToken
+                            ? `/pay/${tx.txRef}?session=${encodeURIComponent(tx.checkoutToken)}`
+                            : `/pay/${tx.txRef}`
+                        }
                         className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
                       >
                         Open

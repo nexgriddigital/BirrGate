@@ -57,6 +57,7 @@ export interface TransactionRecord {
   status: TransactionStatus;
   webhookStatus: WebhookDeliveryStatus;
   returnUrl?: string;
+  checkoutToken?: string;
   createdAt: string;
   updatedAt: string;
   submittedAt?: string;
@@ -109,3 +110,33 @@ export interface WebhookLogRecord {
   payloadSummary: string;
   createdAt: string;
 }
+
+export type MerchantActorRole =
+  | 'merchant_owner'
+  | 'sandbox_operator'
+  | 'public_payer';
+
+export interface ReceiptRecord {
+  id: string;
+  receiptNumber: string;
+  txRef: string;
+  ownerId: string;
+  projectId: string;
+  projectName: string;
+  environment: GatewayEnvironment;
+  amount: number;
+  currency: 'ETB';
+  paymentMethod: 'telebirr';
+  telebirrRefNumber: string;
+  merchantTelebirrNumber: string;
+  merchantTelebirrName: string;
+  customerName?: string;
+  description?: string;
+  verifiedByDeviceId: string;
+  smsConfirmationId?: string;
+  verificationSource: 'android_sms' | 'sandbox_simulator' | 'api_sms';
+  disclaimerText: string;
+  verifiedAt: string;
+  createdAt: string;
+}
+

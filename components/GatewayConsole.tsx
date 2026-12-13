@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
@@ -19,6 +20,7 @@ import {
   createFirestorePaymentSession,
   createFirestoreProject,
   deleteFirestoreProject,
+  ensureFirestoreReceiptForPaidTransaction,
   fetchMerchantWorkspace,
   processFirestoreSmsConfirmation,
   rotateFirestoreProjectKeys,
@@ -31,6 +33,11 @@ import {
   generateTxRef,
 } from '@/lib/api-keys';
 import { matchPaymentWithSms, parseTelebirrSms } from '@/lib/telebirr-parser';
+import {
+  canAccessReceipt,
+  ensureUniqueReceiptForTransaction,
+  resolveMerchantActorRole,
+} from '@/lib/receipts';
 import { OverviewView } from './OverviewView';
 import { ProjectsView } from './ProjectsView';
 import { TransactionsView } from './TransactionsView';
@@ -38,9 +45,12 @@ import { AndroidVerifierView } from './AndroidVerifierView';
 import { ApiDocsView } from './ApiDocsView';
 import { CreateProjectModal } from './CreateProjectModal';
 import { CreatePaymentModal } from './CreatePaymentModal';
+import { AnimatedReceiptModal } from './AnimatedReceiptModal';
+import { BrandLoadingScreen, BRAND_LOADING_MIN_MS } from './BrandLoadingScreen';
 import type {
   GatewayEnvironment,
   MerchantProject,
+  ReceiptRecord,
   SmsConfirmationRecord,
   TransactionRecord,
   TransactionStatus,
@@ -62,9 +72,17 @@ function loadSandboxFromStorage(): SandboxState {
     window.localStorage.removeItem('birrgate_sandbox_v1');
     const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as SandboxState;
+      const parsed = JSON.parse(raw) as Partial<SandboxState>;
       if (parsed && Array.isArray(parsed.projects)) {
-        return parsed;
+        return {
+          projects: parsed.projects,
+          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+          smsConfirmations: Array.isArray(parsed.smsConfirmations)
+            ? parsed.smsConfirmations
+            : [],
+          webhookLogs: Array.isArray(parsed.webhookLogs) ? parsed.webhookLogs : [],
+          receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
+        };
       }
     }
   } catch {
@@ -101,20 +119,31 @@ export function GatewayConsole() {
     SmsConfirmationRecord[]
   >([]);
   const [webhookLogs, setWebhookLogs] = useState<WebhookLogRecord[]>([]);
+  const [receipts, setReceipts] = useState<ReceiptRecord[]>([]);
 
   const [activeProjectId, setActiveProjectId] = useState<string>('');
-  const [loadingWorkspace, setLoadingWorkspace] = useState(true);
+  const [workspaceLoaded, setWorkspaceLoaded] = useState(false);
+  const [minSplashDone, setMinSplashDone] = useState(false);
+  const loadingWorkspace = !workspaceLoaded || !minSplashDone;
   const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
 
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [newPaymentOpen, setNewPaymentOpen] = useState(false);
   const [selectedTx, setSelectedTx] = useState<TransactionRecord | null>(null);
+  const [activeReceipt, setActiveReceipt] = useState<ReceiptRecord | null>(null);
   const [verifierPrefillTx, setVerifierPrefillTx] =
     useState<TransactionRecord | null>(null);
   const [revealedSecret, setRevealedSecret] = useState<{
     projectId: string;
     secretKey: string;
   } | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setMinSplashDone(true);
+    }, BRAND_LOADING_MIN_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!authReady) return;
@@ -129,6 +158,7 @@ export function GatewayConsole() {
           setTransactions(data.transactions);
           setSmsConfirmations(data.smsConfirmations);
           setWebhookLogs(data.webhookLogs);
+          setReceipts(data.receipts);
           setActiveProjectId((prev) =>
             data.projects.some((p) => p.id === prev)
               ? prev
@@ -142,6 +172,7 @@ export function GatewayConsole() {
           setTransactions(sandbox.transactions);
           setSmsConfirmations(sandbox.smsConfirmations);
           setWebhookLogs(sandbox.webhookLogs);
+          setReceipts(sandbox.receipts);
           setActiveProjectId((prev) =>
             sandbox.projects.some((p) => p.id === prev)
               ? prev
@@ -150,7 +181,7 @@ export function GatewayConsole() {
         }
       } finally {
         if (!cancelled) {
-          setLoadingWorkspace(false);
+          setWorkspaceLoaded(true);
         }
       }
     };
@@ -170,6 +201,7 @@ export function GatewayConsole() {
       setTransactions(sandbox.transactions);
       setSmsConfirmations(sandbox.smsConfirmations);
       setWebhookLogs(sandbox.webhookLogs);
+      setReceipts(sandbox.receipts);
     };
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
@@ -186,6 +218,7 @@ export function GatewayConsole() {
       transactions?: TransactionRecord[];
       smsConfirmations?: SmsConfirmationRecord[];
       webhookLogs?: WebhookLogRecord[];
+      receipts?: ReceiptRecord[];
     }) => {
       if (user) return;
       saveSandboxToStorage({
@@ -193,9 +226,10 @@ export function GatewayConsole() {
         transactions: next.transactions ?? transactions,
         smsConfirmations: next.smsConfirmations ?? smsConfirmations,
         webhookLogs: next.webhookLogs ?? webhookLogs,
+        receipts: next.receipts ?? receipts,
       });
     },
-    [user, projects, transactions, smsConfirmations, webhookLogs]
+    [user, projects, transactions, smsConfirmations, webhookLogs, receipts]
   );
 
   const handleCreateProject = async (input: {
@@ -316,13 +350,41 @@ export function GatewayConsole() {
 
     const txRef = generateTxRef(project.slug);
     const nowIso = new Date().toISOString();
+    const roundedAmount = Math.round(input.amount * 100) / 100;
+
+    let checkoutToken: string | undefined;
+    try {
+      const regRes = await fetch(`/api/v1/checkout/${encodeURIComponent(txRef)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: project.id,
+          projectName: project.name,
+          environment: project.environment,
+          amount: roundedAmount,
+          merchantTelebirrNumber: project.telebirrNumber,
+          merchantTelebirrName: project.telebirrAccountName,
+          description: input.description,
+          returnUrl: project.returnUrl,
+        }),
+      });
+      if (regRes.ok) {
+        const regJson = (await regRes.json()) as { checkoutToken?: string };
+        if (typeof regJson.checkoutToken === 'string') {
+          checkoutToken = regJson.checkoutToken;
+        }
+      }
+    } catch {
+      // Fallback to local-only sandbox if server unreachable
+    }
+
     const created: TransactionRecord = {
       txRef,
       ownerId: 'sandbox_merchant',
       projectId: project.id,
       projectName: project.name,
       environment: project.environment,
-      amount: Math.round(input.amount * 100) / 100,
+      amount: roundedAmount,
       currency: 'ETB',
       telebirrPayToNumber: project.telebirrNumber,
       telebirrPayToName: project.telebirrAccountName,
@@ -332,6 +394,7 @@ export function GatewayConsole() {
       status: 'awaiting_payment',
       webhookStatus: 'none',
       returnUrl: project.returnUrl,
+      checkoutToken,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -342,11 +405,60 @@ export function GatewayConsole() {
     setActiveTab('transactions');
   };
 
+  const handleOpenReceiptForTx = useCallback(
+    async (tx: TransactionRecord) => {
+      if (tx.status !== 'paid') {
+        setWorkspaceNotice(
+          `Receipt cannot be issued for ${tx.txRef} while status is "${tx.status}".`
+        );
+        return;
+      }
+
+      const role = resolveMerchantActorRole(user?.uid, tx.ownerId);
+      const existing = receipts.find((r) => r.txRef === tx.txRef);
+      if (existing) {
+        if (!canAccessReceipt(existing, role, user?.uid)) {
+          setWorkspaceNotice('Unauthorized: You do not have permission to view this receipt.');
+          return;
+        }
+        setActiveReceipt(existing);
+        return;
+      }
+
+      if (role === 'unauthorized') {
+        setWorkspaceNotice('Unauthorized: You do not have permission to issue this receipt.');
+        return;
+      }
+
+      if (user) {
+        const ensured = await ensureFirestoreReceiptForPaidTransaction(user.uid, tx);
+        setReceipts((prev) =>
+          prev.some((r) => r.txRef === ensured.txRef) ? prev : [ensured, ...prev]
+        );
+        setActiveReceipt(ensured);
+        return;
+      }
+
+      const outcome = ensureUniqueReceiptForTransaction(tx, receipts, {
+        verifiedByDeviceId: 'sandbox-verifier',
+        verificationSource: 'sandbox_simulator',
+      });
+      setReceipts(outcome.receipts);
+      persistSandbox({ receipts: outcome.receipts });
+      setActiveReceipt(outcome.receipt);
+    },
+    [user, receipts, persistSandbox]
+  );
+
   const handleConfirmSms = async (input: {
     project: MerchantProject;
     smsText: string;
     deviceId: string;
-  }): Promise<{ matchReason: string; matchStatus: string }> => {
+  }): Promise<{
+    matchReason: string;
+    matchStatus: string;
+    receipt?: ReceiptRecord;
+  }> => {
     if (user) {
       const res = await processFirestoreSmsConfirmation(
         user.uid,
@@ -366,9 +478,18 @@ export function GatewayConsole() {
       if (res.webhookLog) {
         setWebhookLogs((prev) => [res.webhookLog!, ...prev]);
       }
+      if (res.receipt) {
+        setReceipts((prev) =>
+          prev.some((r) => r.txRef === res.receipt!.txRef)
+            ? prev
+            : [res.receipt!, ...prev]
+        );
+        setActiveReceipt(res.receipt);
+      }
       return {
         matchReason: res.matchReason,
         matchStatus: res.confirmation.matchStatus,
+        receipt: res.receipt,
       };
     }
 
@@ -396,6 +517,8 @@ export function GatewayConsole() {
 
     let nextTxs = transactions;
     let nextLogs = webhookLogs;
+    let nextReceipts = receipts;
+    let generatedReceipt: ReceiptRecord | undefined;
 
     if (
       match.matchedTxRef &&
@@ -406,19 +529,30 @@ export function GatewayConsole() {
       const targetTx = transactions.find((t) => t.txRef === match.matchedTxRef);
 
       if (targetTx && !['paid', 'failed', 'expired'].includes(targetTx.status)) {
+        const updatedTx: TransactionRecord = {
+          ...targetTx,
+          telebirrRefNumber: parsed.referenceNumber ?? targetTx.telebirrRefNumber,
+          parsedSmsAmount: parsed.amount ?? undefined,
+          status: nextStatus,
+          webhookStatus: input.project.webhookUrl ? 'delivered' : 'none',
+          confirmedAt: nowIso,
+          updatedAt: nowIso,
+        };
         nextTxs = transactions.map((t) =>
-          t.txRef === targetTx.txRef
-            ? {
-                ...t,
-                telebirrRefNumber: parsed.referenceNumber ?? t.telebirrRefNumber,
-                parsedSmsAmount: parsed.amount ?? undefined,
-                status: nextStatus,
-                webhookStatus: input.project.webhookUrl ? 'delivered' : 'none',
-                confirmedAt: nowIso,
-                updatedAt: nowIso,
-              }
-            : t
+          t.txRef === targetTx.txRef ? updatedTx : t
         );
+
+        if (nextStatus === 'paid') {
+          const outcome = ensureUniqueReceiptForTransaction(updatedTx, receipts, {
+            verifiedByDeviceId: input.deviceId,
+            smsConfirmationId: confId,
+            verificationSource: 'sandbox_simulator',
+            verifiedAt: nowIso,
+            createdAt: nowIso,
+          });
+          nextReceipts = outcome.receipts;
+          generatedReceipt = outcome.receipt;
+        }
 
         if (input.project.webhookUrl) {
           const event =
@@ -449,22 +583,33 @@ export function GatewayConsole() {
     setSmsConfirmations(nextConfs);
     setTransactions(nextTxs);
     setWebhookLogs(nextLogs);
+    setReceipts(nextReceipts);
     persistSandbox({
       smsConfirmations: nextConfs,
       transactions: nextTxs,
       webhookLogs: nextLogs,
+      receipts: nextReceipts,
     });
+
+    if (generatedReceipt) {
+      setActiveReceipt(generatedReceipt);
+    }
 
     return {
       matchReason: match.reason,
       matchStatus: match.matchStatus,
+      receipt: generatedReceipt,
     };
   };
 
   const projectsRef = useRef(projects);
+  const transactionsRef = useRef(transactions);
+  const userRef = useRef(user);
   const confirmSmsRef = useRef(handleConfirmSms);
   useEffect(() => {
     projectsRef.current = projects;
+    transactionsRef.current = transactions;
+    userRef.current = user;
     confirmSmsRef.current = handleConfirmSms;
   });
 
@@ -534,6 +679,107 @@ export function GatewayConsole() {
           // ignore transient poll errors
         }
       }
+
+      // Sync sandbox checkout sessions with server so links shared to phones stay live & customer Ref submissions show up
+      if (!userRef.current) {
+        const pendingTxs = transactionsRef.current.filter(
+          (t) =>
+            t.status === 'awaiting_payment' ||
+            t.status === 'submitted_for_confirmation'
+        );
+        for (const tx of pendingTxs) {
+          try {
+            const getRes = await fetch(
+              `/api/v1/checkout/${encodeURIComponent(tx.txRef)}`
+            );
+            if (!getRes.ok) continue;
+            const getData = (await getRes.json()) as {
+              found?: boolean;
+              session?: {
+                status?: TransactionStatus;
+                telebirrRefNumber?: string;
+                submittedAt?: string;
+                updatedAt?: string;
+              } | null;
+            };
+
+            if (!getData.found && tx.status === 'awaiting_payment') {
+              const regRes = await fetch(
+                `/api/v1/checkout/${encodeURIComponent(tx.txRef)}`,
+                {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    projectId: tx.projectId,
+                    projectName: tx.projectName,
+                    environment: tx.environment,
+                    amount: tx.amount,
+                    merchantTelebirrNumber: tx.telebirrPayToNumber,
+                    merchantTelebirrName: tx.telebirrPayToName,
+                    description: tx.description,
+                    returnUrl: tx.returnUrl,
+                  }),
+                }
+              );
+              if (regRes.ok) {
+                const regJson = (await regRes.json()) as {
+                  checkoutToken?: string;
+                };
+                if (
+                  typeof regJson.checkoutToken === 'string' &&
+                  regJson.checkoutToken !== tx.checkoutToken
+                ) {
+                  const latestSandbox = loadSandboxFromStorage();
+                  const updatedTxs = latestSandbox.transactions.map((item) =>
+                    item.txRef === tx.txRef
+                      ? { ...item, checkoutToken: regJson.checkoutToken }
+                      : item
+                  );
+                  setTransactions(updatedTxs);
+                  saveSandboxToStorage({
+                    ...latestSandbox,
+                    transactions: updatedTxs,
+                  });
+                }
+              }
+              continue;
+            }
+
+            if (
+              getData.session &&
+              ((getData.session.telebirrRefNumber &&
+                getData.session.telebirrRefNumber !== tx.telebirrRefNumber) ||
+                (getData.session.status &&
+                  getData.session.status !== tx.status))
+            ) {
+              const latestSandbox = loadSandboxFromStorage();
+              const updatedTxs = latestSandbox.transactions.map((item) =>
+                item.txRef === tx.txRef
+                  ? {
+                      ...item,
+                      telebirrRefNumber:
+                        getData.session?.telebirrRefNumber ||
+                        item.telebirrRefNumber,
+                      status:
+                        getData.session?.status || item.status,
+                      submittedAt:
+                        getData.session?.submittedAt || item.submittedAt,
+                      updatedAt:
+                        getData.session?.updatedAt || item.updatedAt,
+                    }
+                  : item
+              );
+              setTransactions(updatedTxs);
+              saveSandboxToStorage({
+                ...latestSandbox,
+                transactions: updatedTxs,
+              });
+            }
+          } catch {
+            // ignore transient poll errors
+          }
+        }
+      }
     };
 
     void pollIncomingSms();
@@ -578,8 +824,15 @@ export function GatewayConsole() {
               onClick={() => setActiveTab('overview')}
               className="flex items-center gap-2.5 text-left shrink-0"
             >
-              <div className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center font-bold text-sm">
-                BG
+              <div className="w-9 h-9 rounded-lg overflow-hidden border border-slate-200 bg-white p-1 shrink-0">
+                <Image
+                  src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
+                  alt="BirrGate"
+                  width={36}
+                  height={36}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain"
+                />
               </div>
               <div className="hidden sm:block">
                 <p className="text-sm font-bold tracking-tight text-slate-900 leading-none">
@@ -695,9 +948,16 @@ export function GatewayConsole() {
           <div className="relative z-10 w-72 max-w-full bg-white h-full border-r border-slate-200 p-5 flex flex-col justify-between">
             <div className="space-y-6">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-md bg-emerald-700 text-white flex items-center justify-center font-bold text-xs">
-                    BG
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-md overflow-hidden border border-slate-200 bg-white p-1 shrink-0">
+                    <Image
+                      src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
+                      alt="BirrGate"
+                      width={32}
+                      height={32}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-contain"
+                    />
                   </div>
                   <span className="text-base font-bold text-slate-900">BirrGate</span>
                 </div>
@@ -809,18 +1069,7 @@ export function GatewayConsole() {
         )}
 
           {loadingWorkspace ? (
-            <div className="space-y-6" aria-label="Loading workspace">
-              <div className="h-8 w-64 bg-slate-200/70 rounded animate-pulse" />
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                {[0, 1, 2, 3].map((idx) => (
-                  <div
-                    key={idx}
-                    className="h-28 bg-white border border-slate-200 rounded-xl"
-                  />
-                ))}
-              </div>
-              <div className="h-64 bg-white border border-slate-200 rounded-xl" />
-            </div>
+            <BrandLoadingScreen />
           ) : (
             <motion.div
               key={activeTab}
@@ -833,6 +1082,7 @@ export function GatewayConsole() {
                   projects={projects}
                   activeProject={activeProject}
                   transactions={transactions}
+                  receipts={receipts}
                   onOpenNewPayment={() =>
                     projects.length > 0
                       ? setNewPaymentOpen(true)
@@ -844,6 +1094,7 @@ export function GatewayConsole() {
                     setSelectedTx(tx);
                     setActiveTab('transactions');
                   }}
+                  onOpenReceipt={(tx) => void handleOpenReceiptForTx(tx)}
                 />
               )}
 
@@ -865,6 +1116,7 @@ export function GatewayConsole() {
                 <TransactionsView
                   projects={projects}
                   transactions={transactions}
+                  receipts={receipts}
                   selectedTx={selectedTx}
                   onSelectTx={setSelectedTx}
                   onOpenNewPayment={() =>
@@ -876,6 +1128,7 @@ export function GatewayConsole() {
                     setVerifierPrefillTx(tx);
                     setActiveTab('android');
                   }}
+                  onOpenReceipt={(tx) => void handleOpenReceiptForTx(tx)}
                 />
               )}
 
@@ -888,6 +1141,7 @@ export function GatewayConsole() {
                   webhookLogs={webhookLogs}
                   prefillTx={verifierPrefillTx}
                   onConfirmSms={handleConfirmSms}
+                  onViewReceipt={(receipt) => setActiveReceipt(receipt)}
                 />
               )}
 
@@ -910,6 +1164,17 @@ export function GatewayConsole() {
         activeProjectId={activeProject?.id || ''}
         onClose={() => setNewPaymentOpen(false)}
         onCreate={handleCreatePayment}
+      />
+
+      <AnimatedReceiptModal
+        receipt={activeReceipt}
+        open={Boolean(activeReceipt)}
+        shareUrl={
+          activeReceipt && typeof window !== 'undefined'
+            ? `${window.location.origin}/pay/${activeReceipt.txRef}`
+            : undefined
+        }
+        onClose={() => setActiveReceipt(null)}
       />
     </div>
   );

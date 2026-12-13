@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense, use, useCallback, useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -21,6 +22,10 @@ import { formatEtb } from '@/lib/api-keys';
 import { normalizeTelebirrRef } from '@/lib/telebirr-parser';
 import type { CheckoutSessionRecord } from '@/lib/types';
 import type { SandboxState } from '@/lib/seed-data';
+import {
+  BrandLoadingScreen,
+  BRAND_LOADING_MIN_MS,
+} from '@/components/BrandLoadingScreen';
 
 const SANDBOX_STORAGE_KEY = 'birrgate_sandbox_v2';
 
@@ -46,8 +51,10 @@ export default function HostedTelebirrCheckoutPage({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-sm text-slate-500">
-          Loading Telebirr checkout...
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+          <div className="w-full max-w-md">
+            <BrandLoadingScreen compact />
+          </div>
         </div>
       }
     >
@@ -65,10 +72,18 @@ function CheckoutContent({ txRef }: { txRef: string }) {
     null
   );
   const [loading, setLoading] = useState(true);
+  const [minSplashDone, setMinSplashDone] = useState(false);
   const [telebirrRefInput, setTelebirrRefInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setMinSplashDone(true);
+    }, BRAND_LOADING_MIN_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const fetchSessionData = useCallback(async () => {
     // 1. Check API memory / HMAC-signed session
@@ -258,10 +273,8 @@ function CheckoutContent({ txRef }: { txRef: string }) {
           </span>
         </div>
 
-        {loading ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
-            Loading Telebirr checkout session...
-          </div>
+        {loading || !minSplashDone ? (
+          <BrandLoadingScreen compact />
         ) : !session ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
             <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
@@ -491,9 +504,19 @@ function CheckoutContent({ txRef }: { txRef: string }) {
           </div>
         )}
 
-        <p className="text-center text-[11px] text-slate-400">
-          Secured by BirrGate · Telebirr Payment Gateway
-        </p>
+        <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+          <div className="w-5 h-5 rounded overflow-hidden border border-slate-200 bg-white p-0.5 shrink-0">
+            <Image
+              src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
+              alt="BirrGate"
+              width={20}
+              height={20}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-contain"
+            />
+          </div>
+          <span>Secured by BirrGate · Telebirr Payment Gateway</span>
+        </div>
       </div>
     </div>
   );

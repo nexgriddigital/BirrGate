@@ -170,6 +170,43 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidReceipt(data) {
+      return data.keys().hasAll([
+          'id', 'receiptNumber', 'txRef', 'ownerId', 'projectId', 'projectName',
+          'environment', 'amount', 'currency', 'paymentMethod', 'telebirrRefNumber',
+          'merchantTelebirrNumber', 'merchantTelebirrName', 'verifiedByDeviceId',
+          'verificationSource', 'disclaimerText', 'verifiedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'receiptNumber', 'txRef', 'ownerId', 'projectId', 'projectName',
+          'environment', 'amount', 'currency', 'paymentMethod', 'telebirrRefNumber',
+          'merchantTelebirrNumber', 'merchantTelebirrName', 'customerName',
+          'description', 'verifiedByDeviceId', 'smsConfirmationId',
+          'verificationSource', 'disclaimerText', 'verifiedAt', 'createdAt'
+        ])
+        && isValidId(data.id) && data.id.size() >= 16
+        && data.receiptNumber is string && data.receiptNumber.size() >= 12 && data.receiptNumber.size() <= 32 && data.receiptNumber.matches('^BG-RCPT-[A-Z0-9]+$')
+        && isValidId(data.txRef) && data.txRef == data.id
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.projectId)
+        && data.projectName is string && data.projectName.size() >= 2 && data.projectName.size() <= 80
+        && data.environment in ['test', 'live']
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && data.currency == 'ETB'
+        && data.paymentMethod == 'telebirr'
+        && data.telebirrRefNumber is string && data.telebirrRefNumber.size() >= 4 && data.telebirrRefNumber.size() <= 40
+        && data.merchantTelebirrNumber is string && data.merchantTelebirrNumber.size() >= 10 && data.merchantTelebirrNumber.size() <= 16
+        && data.merchantTelebirrName is string && data.merchantTelebirrName.size() >= 2 && data.merchantTelebirrName.size() <= 100
+        && (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 100))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 200))
+        && data.verifiedByDeviceId is string && data.verifiedByDeviceId.size() >= 2 && data.verifiedByDeviceId.size() <= 80
+        && (!('smsConfirmationId' in data) || (data.smsConfirmationId is string && data.smsConfirmationId.size() <= 128))
+        && data.verificationSource in ['android_sms', 'sandbox_simulator', 'api_sms']
+        && data.disclaimerText == 'INTERNAL USE ONLY — ISSUED BY AN UNREGISTERED ENTITY. This BirrGate document is an internal operational Telebirr payment verification receipt. It is not an official government tax invoice, fiscal receipt, or regulated financial instrument.'
+        && data.verifiedAt is timestamp
+        && data.createdAt is timestamp;
+    }
+
     match /projects/{projectId} {
       allow get: if isValidId(projectId) && isOwner(existing().ownerId);
       allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
@@ -294,6 +331,21 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
         && get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /receipts/{txRef} {
+      allow get: if isValidId(txRef) && isVerified() && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(txRef)
+        && txRef.size() >= 16
+        && isValidReceipt(incoming())
+        && incoming().id == txRef
+        && incoming().createdAt == request.time
+        && getAfter(/databases/$(database)/documents/transactions/$(txRef)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/transactions/$(txRef)).data.status == 'paid'
+        && incoming().amount == getAfter(/databases/$(database)/documents/transactions/$(txRef)).data.amount;
       allow update, delete: if false;
     }
   }

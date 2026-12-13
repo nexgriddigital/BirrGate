@@ -27,10 +27,15 @@ import {
   normalizeTelebirrRef,
   parseTelebirrSms,
 } from './telebirr-parser';
+import {
+  RECEIPT_DISCLAIMER,
+  issueVerifiedReceipt,
+} from './receipts';
 import type {
   CheckoutSessionRecord,
   GatewayEnvironment,
   MerchantProject,
+  ReceiptRecord,
   SmsConfirmationRecord,
   TransactionRecord,
   TransactionStatus,
@@ -52,12 +57,14 @@ export async function fetchMerchantWorkspace(uid: string): Promise<{
   transactions: TransactionRecord[];
   smsConfirmations: SmsConfirmationRecord[];
   webhookLogs: WebhookLogRecord[];
+  receipts: ReceiptRecord[];
 }> {
   const projects: MerchantProject[] = [];
   const transactions: TransactionRecord[] = [];
   const checkoutSessionsMap = new Map<string, CheckoutSessionRecord>();
   const smsConfirmations: SmsConfirmationRecord[] = [];
   const webhookLogs: WebhookLogRecord[] = [];
+  const receipts: ReceiptRecord[] = [];
 
   try {
     const snap = await getDocs(
@@ -212,12 +219,53 @@ export async function fetchMerchantWorkspace(uid: string): Promise<{
     handleFirestoreError(err, OperationType.LIST, 'webhookLogs');
   }
 
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'receipts'), where('ownerId', '==', uid), limit(50))
+    );
+    snap.forEach((d) => {
+      const data = d.data();
+      receipts.push({
+        id: String(data.id),
+        receiptNumber: String(data.receiptNumber),
+        txRef: String(data.txRef),
+        ownerId: String(data.ownerId),
+        projectId: String(data.projectId),
+        projectName: String(data.projectName),
+        environment: data.environment === 'live' ? 'live' : 'test',
+        amount: Number(data.amount),
+        currency: 'ETB',
+        paymentMethod: 'telebirr',
+        telebirrRefNumber: String(data.telebirrRefNumber),
+        merchantTelebirrNumber: String(data.merchantTelebirrNumber),
+        merchantTelebirrName: String(data.merchantTelebirrName),
+        customerName: data.customerName ? String(data.customerName) : undefined,
+        description: data.description ? String(data.description) : undefined,
+        verifiedByDeviceId: String(data.verifiedByDeviceId),
+        smsConfirmationId: data.smsConfirmationId
+          ? String(data.smsConfirmationId)
+          : undefined,
+        verificationSource:
+          data.verificationSource === 'sandbox_simulator' ||
+          data.verificationSource === 'api_sms'
+            ? data.verificationSource
+            : 'android_sms',
+        disclaimerText: RECEIPT_DISCLAIMER,
+        verifiedAt: toIsoString(data.verifiedAt),
+        createdAt: toIsoString(data.createdAt),
+      });
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'receipts');
+  }
+
   projects.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   transactions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   smsConfirmations.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   webhookLogs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  receipts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  return { projects, transactions, smsConfirmations, webhookLogs };
+  return { projects, transactions, smsConfirmations, webhookLogs, receipts };
 }
 
 export async function createFirestoreProject(
@@ -475,6 +523,89 @@ export async function submitCustomerTelebirrRef(
   return normalizedRef;
 }
 
+export async function ensureFirestoreReceiptForPaidTransaction(
+  uid: string,
+  tx: TransactionRecord
+): Promise<ReceiptRecord> {
+  if (tx.status !== 'paid') {
+    throw new Error('Receipts can only be generated for verified paid transactions.');
+  }
+  const ref = doc(db, 'receipts', tx.txRef);
+  try {
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      const data = existingSnap.data();
+      return {
+        id: String(data.id),
+        receiptNumber: String(data.receiptNumber),
+        txRef: String(data.txRef),
+        ownerId: String(data.ownerId),
+        projectId: String(data.projectId),
+        projectName: String(data.projectName),
+        environment: data.environment === 'live' ? 'live' : 'test',
+        amount: Number(data.amount),
+        currency: 'ETB',
+        paymentMethod: 'telebirr',
+        telebirrRefNumber: String(data.telebirrRefNumber),
+        merchantTelebirrNumber: String(data.merchantTelebirrNumber),
+        merchantTelebirrName: String(data.merchantTelebirrName),
+        customerName: data.customerName ? String(data.customerName) : undefined,
+        description: data.description ? String(data.description) : undefined,
+        verifiedByDeviceId: String(data.verifiedByDeviceId),
+        smsConfirmationId: data.smsConfirmationId
+          ? String(data.smsConfirmationId)
+          : undefined,
+        verificationSource:
+          data.verificationSource === 'sandbox_simulator' ||
+          data.verificationSource === 'api_sms'
+            ? data.verificationSource
+            : 'android_sms',
+        disclaimerText: RECEIPT_DISCLAIMER,
+        verifiedAt: toIsoString(data.verifiedAt),
+        createdAt: toIsoString(data.createdAt),
+      };
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `receipts/${tx.txRef}`);
+  }
+
+  const receipt = issueVerifiedReceipt(tx, {
+    verifiedByDeviceId: 'android-telebirr-verifier',
+    verificationSource: 'android_sms',
+  });
+
+  const payload: Record<string, unknown> = {
+    id: receipt.id,
+    receiptNumber: receipt.receiptNumber,
+    txRef: receipt.txRef,
+    ownerId: uid,
+    projectId: receipt.projectId,
+    projectName: receipt.projectName,
+    environment: receipt.environment,
+    amount: receipt.amount,
+    currency: 'ETB',
+    paymentMethod: 'telebirr',
+    telebirrRefNumber: receipt.telebirrRefNumber,
+    merchantTelebirrNumber: receipt.merchantTelebirrNumber,
+    merchantTelebirrName: receipt.merchantTelebirrName,
+    verifiedByDeviceId: receipt.verifiedByDeviceId,
+    verificationSource: receipt.verificationSource,
+    disclaimerText: RECEIPT_DISCLAIMER,
+    verifiedAt: Timestamp.fromDate(new Date(receipt.verifiedAt)),
+    createdAt: serverTimestamp(),
+  };
+  if (receipt.customerName) payload.customerName = receipt.customerName;
+  if (receipt.description) payload.description = receipt.description;
+
+  try {
+    await setDoc(ref, payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `receipts/${tx.txRef}`);
+  }
+
+  return receipt;
+}
+
 export async function processFirestoreSmsConfirmation(
   uid: string,
   project: MerchantProject,
@@ -485,6 +616,7 @@ export async function processFirestoreSmsConfirmation(
   confirmation: SmsConfirmationRecord;
   updatedTransaction?: TransactionRecord;
   webhookLog?: WebhookLogRecord;
+  receipt?: ReceiptRecord;
   matchReason: string;
 }> {
   const parsed = parseTelebirrSms(smsText);
@@ -513,6 +645,7 @@ export async function processFirestoreSmsConfirmation(
 
   let updatedTransaction: TransactionRecord | undefined;
   let webhookLog: WebhookLogRecord | undefined;
+  let receipt: ReceiptRecord | undefined;
 
   if (
     match.matchedTxRef &&
@@ -587,6 +720,42 @@ export async function processFirestoreSmsConfirmation(
         confirmedAt: nowIso,
         updatedAt: nowIso,
       };
+
+      if (nextStatus === 'paid') {
+        receipt = issueVerifiedReceipt(updatedTransaction, {
+          verifiedByDeviceId: deviceId.slice(0, 80),
+          smsConfirmationId: confId,
+          verificationSource: 'android_sms',
+          verifiedAt: nowIso,
+          createdAt: nowIso,
+        });
+
+        const receiptDoc: Record<string, unknown> = {
+          id: receipt.id,
+          receiptNumber: receipt.receiptNumber,
+          txRef: receipt.txRef,
+          ownerId: uid,
+          projectId: receipt.projectId,
+          projectName: receipt.projectName,
+          environment: receipt.environment,
+          amount: receipt.amount,
+          currency: 'ETB',
+          paymentMethod: 'telebirr',
+          telebirrRefNumber: receipt.telebirrRefNumber,
+          merchantTelebirrNumber: receipt.merchantTelebirrNumber,
+          merchantTelebirrName: receipt.merchantTelebirrName,
+          verifiedByDeviceId: receipt.verifiedByDeviceId,
+          smsConfirmationId: confId,
+          verificationSource: 'android_sms',
+          disclaimerText: RECEIPT_DISCLAIMER,
+          verifiedAt: serverTimestamp(),
+          createdAt: serverTimestamp(),
+        };
+        if (receipt.customerName) receiptDoc.customerName = receipt.customerName;
+        if (receipt.description) receiptDoc.description = receipt.description;
+
+        batch.set(doc(db, 'receipts', existingTx.txRef), receiptDoc);
+      }
     }
   }
 
@@ -613,6 +782,7 @@ export async function processFirestoreSmsConfirmation(
     },
     updatedTransaction,
     webhookLog,
+    receipt,
     matchReason: match.reason,
   };
 }

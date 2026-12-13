@@ -9,6 +9,10 @@ import {
   parseTelebirrSms,
   type MatchCandidateTransaction,
 } from '@/lib/telebirr-parser';
+import {
+  issueVerifiedPublicReceiptFromSession,
+  issueVerifiedReceipt,
+} from '@/lib/receipts';
 
 const PAIRING_CODE_PATTERN = /^BG-ANDR-[A-Z0-9]{8,32}$/;
 
@@ -119,29 +123,52 @@ export async function POST(req: NextRequest) {
 
   const match = matchPaymentWithSms(parsed, [...extraCandidates, ...memoryCandidates]);
 
+  let generatedReceipt = match.matchedTxRef ? store.receipts.get(match.matchedTxRef) : undefined;
+
   if (match.matchedTxRef && (match.matchStatus === 'matched' || match.matchStatus === 'amount_mismatch')) {
     const nextStatus = match.matchStatus === 'matched' ? 'paid' : 'amount_mismatch';
     const nowIso = new Date().toISOString();
     const existingSession = store.sessions.get(match.matchedTxRef);
+    let updatedSession = existingSession;
     if (existingSession && !['paid', 'failed', 'expired'].includes(existingSession.status)) {
-      store.sessions.set(match.matchedTxRef, {
+      updatedSession = {
         ...existingSession,
         status: nextStatus,
         telebirrRefNumber: parsed.referenceNumber ?? existingSession.telebirrRefNumber,
         confirmedAt: nowIso,
         updatedAt: nowIso,
-      });
+      };
+      store.sessions.set(match.matchedTxRef, updatedSession);
     }
     const existingTx = store.transactions.get(match.matchedTxRef);
+    let updatedTx = existingTx;
     if (existingTx && !['paid', 'failed', 'expired'].includes(existingTx.status)) {
-      store.transactions.set(match.matchedTxRef, {
+      updatedTx = {
         ...existingTx,
         status: nextStatus,
         parsedSmsAmount: parsed.amount ?? undefined,
         telebirrRefNumber: parsed.referenceNumber ?? existingTx.telebirrRefNumber,
         confirmedAt: nowIso,
         updatedAt: nowIso,
-      });
+      };
+      store.transactions.set(match.matchedTxRef, updatedTx);
+    }
+
+    if (nextStatus === 'paid' && !store.receipts.has(match.matchedTxRef)) {
+      if (updatedTx && updatedTx.status === 'paid') {
+        generatedReceipt = issueVerifiedReceipt(updatedTx, {
+          verifiedByDeviceId: deviceId,
+          verificationSource: 'api_sms',
+          verifiedAt: nowIso,
+          createdAt: nowIso,
+        });
+        store.receipts.set(match.matchedTxRef, generatedReceipt);
+      } else if (updatedSession && updatedSession.status === 'paid') {
+        generatedReceipt = issueVerifiedPublicReceiptFromSession(updatedSession);
+        generatedReceipt.verifiedByDeviceId = deviceId;
+        generatedReceipt.verificationSource = 'api_sms';
+        store.receipts.set(match.matchedTxRef, generatedReceipt);
+      }
     }
   }
 
@@ -151,5 +178,11 @@ export async function POST(req: NextRequest) {
     parsed,
     match,
     device_id: deviceId,
+    receipt: generatedReceipt
+      ? {
+          receipt_number: generatedReceipt.receiptNumber,
+          disclaimer: generatedReceipt.disclaimerText,
+        }
+      : null,
   });
 }

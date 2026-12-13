@@ -54,3 +54,12 @@ test('Dirty Dozen: audit logs are append-only and timestamps enforce request.tim
   assert.ok(rulesText.includes('incoming().updatedAt == request.time'));
   assert.ok(rulesText.includes('allow update, delete: if false;'));
 });
+
+test('Receipts: immutable, paid-only verification gate, and locked disclaimer enforced', () => {
+  assert.ok(rulesText.includes('match /receipts/{txRef}'));
+  assert.ok(rulesText.includes("getAfter(/databases/$(database)/documents/transactions/$(txRef)).data.status == 'paid'"));
+  assert.ok(rulesText.includes('INTERNAL USE ONLY — ISSUED BY AN UNREGISTERED ENTITY.'));
+  assert.equal(blueprint.entities.Receipt.properties.secretKeyHash, undefined);
+  assert.equal(blueprint.entities.Receipt.properties.androidPairingCode, undefined);
+});
+
