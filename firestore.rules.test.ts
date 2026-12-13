@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const blueprint = JSON.parse(
+  fs.readFileSync(path.resolve('firebase-blueprint.json'), 'utf8')
+);
+const rulesPath = fs.existsSync(path.resolve('firestore.rules'))
+  ? path.resolve('firestore.rules')
+  : path.resolve('DRAFT_firestore.rules');
+const rulesText = fs.readFileSync(rulesPath, 'utf8');
+
+test('Dirty Dozen & Eight Pillars: every blueprint collection has a hardened match block', () => {
+  const collections = Object.keys(blueprint.firestore);
+  assert.ok(collections.length >= 5);
+  for (const colPath of collections) {
+    const colName = colPath.split('/')[1];
+    assert.ok(
+      rulesText.includes(`match /${colName}/`),
+      `Missing match block for collection /${colName}`
+    );
+  }
+});
+
+test('Dirty Dozen: global default-deny safety net is present', () => {
+  assert.ok(rulesText.includes('match /{document=**}'));
+  assert.ok(rulesText.includes('allow read, write: if false;'));
+});
+
+test('Dirty Dozen: no blanket list or open read/write leaks', () => {
+  assert.equal(rulesText.includes('allow read: if true'), false);
+  assert.equal(rulesText.includes('allow write: if true'), false);
+  assert.equal(rulesText.includes('allow list: if isSignedIn();'), false);
+  assert.equal(rulesText.includes('allow list: if isVerified();'), false);
+});
+
+test('Dirty Dozen: terminal state locking & PII isolation enforced on transactions & checkoutSessions', () => {
+  assert.ok(rulesText.includes("!(existing().status in ['paid', 'failed', 'expired'])"));
+  assert.equal(
+    blueprint.entities.CheckoutSession.properties.customerEmail,
+    undefined,
+    'CheckoutSession must not expose customerEmail PII'
+  );
+  assert.equal(
+    blueprint.entities.CheckoutSession.properties.payerPhone,
+    undefined,
+    'CheckoutSession must not expose payerPhone PII'
+  );
+});
+
+test('Dirty Dozen: audit logs are append-only and timestamps enforce request.time', () => {
+  assert.ok(rulesText.includes('incoming().createdAt == request.time'));
+  assert.ok(rulesText.includes('incoming().updatedAt == request.time'));
+  assert.ok(rulesText.includes('allow update, delete: if false;'));
+});

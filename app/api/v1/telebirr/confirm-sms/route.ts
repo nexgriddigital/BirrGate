@@ -1,0 +1,155 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { isValidGatewaySecretKeyFormat } from '@/lib/api-keys';
+import {
+  extractBearerToken,
+  getMemoryStore,
+} from '@/lib/server-gateway';
+import {
+  matchPaymentWithSms,
+  parseTelebirrSms,
+  type MatchCandidateTransaction,
+} from '@/lib/telebirr-parser';
+
+const PAIRING_CODE_PATTERN = /^BG-ANDR-[A-Z0-9]{8,32}$/;
+
+export async function GET(req: NextRequest) {
+  const pairingCode = req.headers.get('x-android-pairing-code')?.trim() || '';
+  if (!PAIRING_CODE_PATTERN.test(pairingCode)) {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message: 'Valid X-Android-Pairing-Code header is required.',
+      },
+      { status: 401 }
+    );
+  }
+
+  const store = getMemoryStore();
+  const receipts = store.incomingSms.get(pairingCode) ?? [];
+  return NextResponse.json({ receipts });
+}
+
+export async function POST(req: NextRequest) {
+  const secretKey = extractBearerToken(req.headers.get('authorization'));
+  const pairingCode = req.headers.get('x-android-pairing-code')?.trim() || '';
+
+  const hasValidSecret = secretKey ? isValidGatewaySecretKeyFormat(secretKey) : false;
+  const hasValidPairing = PAIRING_CODE_PATTERN.test(pairingCode);
+
+  if (!hasValidSecret && !hasValidPairing) {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message:
+          'Authentication required. Provide Authorization: Bearer BG-SECK_... or X-Android-Pairing-Code: BG-ANDR-...',
+      },
+      { status: 401 }
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { status: 'failed', message: 'Invalid JSON request body.' },
+      { status: 400 }
+    );
+  }
+
+  const smsText = typeof body.sms_text === 'string' ? body.sms_text.trim().slice(0, 1000) : '';
+  if (smsText.length < 10) {
+    return NextResponse.json(
+      { status: 'failed', message: 'sms_text is required (min 10 characters).' },
+      { status: 400 }
+    );
+  }
+
+  const senderAddress =
+    typeof body.sender_address === 'string' ? body.sender_address.trim().slice(0, 60) : 'telebirr';
+  const deviceId =
+    typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 80) : 'android-telebirr-device';
+
+  const parsed = parseTelebirrSms(smsText);
+  if (!parsed.ok) {
+    return NextResponse.json(
+      {
+        status: 'parse_error',
+        message: parsed.reason ?? 'Could not parse Telebirr SMS.',
+        parsed,
+      },
+      { status: 422 }
+    );
+  }
+
+  const store = getMemoryStore();
+
+  if (hasValidPairing) {
+    const existingList = store.incomingSms.get(pairingCode) ?? [];
+    const receiptId = `rcpt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const nextList = [
+      {
+        id: receiptId,
+        pairingCode,
+        smsText,
+        senderAddress,
+        deviceId,
+        receivedAt: new Date().toISOString(),
+      },
+      ...existingList,
+    ].slice(0, 50);
+    store.incomingSms.set(pairingCode, nextList);
+  }
+
+  const extraCandidates: MatchCandidateTransaction[] = Array.isArray(body.candidates)
+    ? body.candidates
+        .filter((c): c is MatchCandidateTransaction => Boolean(c && typeof c.txRef === 'string'))
+        .slice(0, 50)
+    : [];
+
+  const memoryCandidates: MatchCandidateTransaction[] = Array.from(
+    store.sessions.values()
+  ).map((s) => ({
+    txRef: s.txRef,
+    projectId: s.projectId,
+    amount: s.amount,
+    status: s.status,
+    telebirrRefNumber: s.telebirrRefNumber,
+  }));
+
+  const match = matchPaymentWithSms(parsed, [...extraCandidates, ...memoryCandidates]);
+
+  if (match.matchedTxRef && (match.matchStatus === 'matched' || match.matchStatus === 'amount_mismatch')) {
+    const nextStatus = match.matchStatus === 'matched' ? 'paid' : 'amount_mismatch';
+    const nowIso = new Date().toISOString();
+    const existingSession = store.sessions.get(match.matchedTxRef);
+    if (existingSession && !['paid', 'failed', 'expired'].includes(existingSession.status)) {
+      store.sessions.set(match.matchedTxRef, {
+        ...existingSession,
+        status: nextStatus,
+        telebirrRefNumber: parsed.referenceNumber ?? existingSession.telebirrRefNumber,
+        confirmedAt: nowIso,
+        updatedAt: nowIso,
+      });
+    }
+    const existingTx = store.transactions.get(match.matchedTxRef);
+    if (existingTx && !['paid', 'failed', 'expired'].includes(existingTx.status)) {
+      store.transactions.set(match.matchedTxRef, {
+        ...existingTx,
+        status: nextStatus,
+        parsedSmsAmount: parsed.amount ?? undefined,
+        telebirrRefNumber: parsed.referenceNumber ?? existingTx.telebirrRefNumber,
+        confirmedAt: nowIso,
+        updatedAt: nowIso,
+      });
+    }
+  }
+
+  return NextResponse.json({
+    status: match.matchStatus === 'matched' ? 'confirmed' : match.matchStatus,
+    message: match.reason,
+    parsed,
+    match,
+    device_id: deviceId,
+  });
+}

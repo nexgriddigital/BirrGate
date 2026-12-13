@@ -1,0 +1,492 @@
+{
+  "entities": {
+    "MerchantProject": {
+      "title": "MerchantProject",
+      "description": "An integrated merchant project with generated Telebirr API keys and webhook configuration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "environment": {
+          "type": "string",
+          "enum": ["test", "live"]
+        },
+        "telebirrNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16,
+          "pattern": "^(09|07|\\+?2519|\\+?2517)[0-9]{8}$"
+        },
+        "telebirrAccountName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "webhookUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "returnUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "publicKey": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 100
+        },
+        "secretKeyPrefix": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 32
+        },
+        "secretKeyHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128
+        },
+        "androidPairingCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "slug",
+        "environment",
+        "telebirrNumber",
+        "telebirrAccountName",
+        "publicKey",
+        "secretKeyPrefix",
+        "secretKeyHash",
+        "androidPairingCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Full merchant-private Telebirr transaction record.",
+      "type": "object",
+      "properties": {
+        "txRef": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "environment": {
+          "type": "string",
+          "enum": ["test", "live"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["ETB"]
+        },
+        "telebirrPayToNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16
+        },
+        "telebirrPayToName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "customerEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "payerPhone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "telebirrRefNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "parsedSmsAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "awaiting_payment",
+            "submitted_for_confirmation",
+            "paid",
+            "amount_mismatch",
+            "failed",
+            "expired"
+          ]
+        },
+        "webhookStatus": {
+          "type": "string",
+          "enum": ["pending", "delivered", "failed", "none"]
+        },
+        "returnUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "confirmedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "txRef",
+        "ownerId",
+        "projectId",
+        "projectName",
+        "environment",
+        "amount",
+        "currency",
+        "telebirrPayToNumber",
+        "telebirrPayToName",
+        "customerName",
+        "status",
+        "webhookStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CheckoutSession": {
+      "title": "CheckoutSession",
+      "description": "Public-safe hosted Telebirr checkout session accessible by exact unguessable txRef without exposing customer PII.",
+      "type": "object",
+      "properties": {
+        "txRef": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "environment": {
+          "type": "string",
+          "enum": ["test", "live"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["ETB"]
+        },
+        "merchantTelebirrNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16
+        },
+        "merchantTelebirrName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "telebirrRefNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "awaiting_payment",
+            "submitted_for_confirmation",
+            "paid",
+            "amount_mismatch",
+            "failed",
+            "expired"
+          ]
+        },
+        "returnUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "confirmedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "txRef",
+        "ownerId",
+        "projectId",
+        "projectName",
+        "environment",
+        "amount",
+        "currency",
+        "merchantTelebirrNumber",
+        "merchantTelebirrName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SmsConfirmation": {
+      "title": "SmsConfirmation",
+      "description": "Telebirr SMS confirmation record submitted by the Android app or simulator.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "txRef": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "rawSmsText": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "senderAddress": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "parsedAmount": {
+          "type": "number"
+        },
+        "parsedRefNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "parsedSenderName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "matchStatus": {
+          "type": "string",
+          "enum": [
+            "matched",
+            "amount_mismatch",
+            "ref_not_found",
+            "duplicate",
+            "parse_error"
+          ]
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "rawSmsText",
+        "matchStatus",
+        "createdAt"
+      ]
+    },
+    "WebhookLog": {
+      "title": "WebhookLog",
+      "description": "Outbound webhook delivery attempt log for a merchant project.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "txRef": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "event": {
+          "type": "string",
+          "enum": ["charge.submitted", "charge.success", "charge.mismatch"]
+        },
+        "targetUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "httpStatus": {
+          "type": "number"
+        },
+        "payloadSummary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "txRef",
+        "event",
+        "targetUrl",
+        "httpStatus",
+        "payloadSummary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/MerchantProject" },
+      "description": "Merchant projects configured for Telebirr payment collection and API key generation."
+    },
+    "/transactions/{txRef}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Merchant-private Telebirr transaction ledger."
+    },
+    "/checkoutSessions/{txRef}": {
+      "schema": { "$ref": "#/entities/CheckoutSession" },
+      "description": "Public-safe hosted checkout session records indexed by unguessable txRef."
+    },
+    "/smsConfirmations/{confirmationId}": {
+      "schema": { "$ref": "#/entities/SmsConfirmation" },
+      "description": "Telebirr SMS confirmation logs from the Android verifier."
+    },
+    "/webhookLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WebhookLog" },
+      "description": "Webhook dispatch history per project and transaction."
+    }
+  }
+}

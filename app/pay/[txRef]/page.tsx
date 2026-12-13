@@ -1,0 +1,500 @@
+'use client';
+
+import React, { Suspense, use, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Copy,
+  Hourglass,
+  RefreshCw,
+  Smartphone,
+} from 'lucide-react';
+import {
+  getPublicCheckoutSession,
+  submitCustomerTelebirrRef,
+} from '@/lib/gateway-store';
+import { formatEtb } from '@/lib/api-keys';
+import { normalizeTelebirrRef } from '@/lib/telebirr-parser';
+import type { CheckoutSessionRecord } from '@/lib/types';
+import type { SandboxState } from '@/lib/seed-data';
+
+const SANDBOX_STORAGE_KEY = 'birrgate_sandbox_v2';
+
+function isSafeHttpUrl(raw?: string): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export default function HostedTelebirrCheckoutPage({
+  params,
+}: {
+  params: Promise<{ txRef: string }>;
+}) {
+  const { txRef } = use(params);
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-sm text-slate-500">
+          Loading Telebirr checkout...
+        </div>
+      }
+    >
+      <CheckoutContent txRef={txRef} />
+    </Suspense>
+  );
+}
+
+function CheckoutContent({ txRef }: { txRef: string }) {
+  const searchParams = useSearchParams();
+  const sessionToken = searchParams.get('session');
+
+  const [session, setSession] = useState<CheckoutSessionRecord | null>(null);
+  const [source, setSource] = useState<'api' | 'firestore' | 'sandbox' | null>(
+    null
+  );
+  const [loading, setLoading] = useState(true);
+  const [telebirrRefInput, setTelebirrRefInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedPhone, setCopiedPhone] = useState(false);
+
+  const fetchSessionData = useCallback(async () => {
+    // 1. Check API memory / HMAC-signed session
+    const apiUrl = sessionToken
+      ? `/api/v1/checkout/${encodeURIComponent(txRef)}?session=${encodeURIComponent(sessionToken)}`
+      : `/api/v1/checkout/${encodeURIComponent(txRef)}`;
+    const apiRes = await fetch(apiUrl);
+    if (apiRes.ok) {
+      const data = (await apiRes.json()) as { session?: CheckoutSessionRecord | null };
+      if (data.session) {
+        return { session: data.session, source: 'api' as const };
+      }
+    }
+
+    // 2. Check Firestore public checkoutSessions
+    try {
+      const fsSession = await getPublicCheckoutSession(txRef);
+      if (fsSession) {
+        return { session: fsSession, source: 'firestore' as const };
+      }
+    } catch {
+      // Fallback to local sandbox if Firestore doc not found or offline
+    }
+
+    // 3. Check local sandbox state
+    if (typeof window !== 'undefined') {
+      const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SandboxState;
+        const tx = parsed.transactions?.find((t) => t.txRef === txRef);
+        if (tx) {
+          return {
+            session: {
+              txRef: tx.txRef,
+              ownerId: tx.ownerId,
+              projectId: tx.projectId,
+              projectName: tx.projectName,
+              environment: tx.environment,
+              amount: tx.amount,
+              currency: 'ETB' as const,
+              merchantTelebirrNumber: tx.telebirrPayToNumber,
+              merchantTelebirrName: tx.telebirrPayToName,
+              description: tx.description,
+              telebirrRefNumber: tx.telebirrRefNumber,
+              status: tx.status,
+              returnUrl: tx.returnUrl,
+              createdAt: tx.createdAt,
+              updatedAt: tx.updatedAt,
+              submittedAt: tx.submittedAt,
+              confirmedAt: tx.confirmedAt,
+            },
+            source: 'sandbox' as const,
+          };
+        }
+      }
+    }
+
+    return { session: null, source: null };
+  }, [txRef, sessionToken]);
+
+  const loadSession = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await fetchSessionData();
+      setSession(result.session);
+      setSource(result.source);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchSessionData]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchSessionData()
+      .then((result) => {
+        if (cancelled) return;
+        setSession(result.session);
+        setSource(result.source);
+        setError(null);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchSessionData]);
+
+  const handleSubmitRef = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session) return;
+    setError(null);
+
+    const normalized = normalizeTelebirrRef(telebirrRefInput);
+    if (normalized.length < 4 || normalized.length > 40) {
+      setError('Enter the Telebirr transaction reference number (4-40 characters, e.g. BJU89K2L1M).');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const nowIso = new Date().toISOString();
+
+      if (source === 'api') {
+        const res = await fetch(`/api/v1/checkout/${encodeURIComponent(txRef)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            telebirrRefNumber: normalized,
+            sessionToken,
+          }),
+        });
+        const data = (await res.json()) as {
+          session?: CheckoutSessionRecord;
+          error?: string;
+        };
+        if (!res.ok || !data.session) {
+          throw new Error(data.error || 'Unable to submit Telebirr reference.');
+        }
+        setSession(data.session);
+      } else if (source === 'firestore') {
+        await submitCustomerTelebirrRef(txRef, normalized);
+        setSession({
+          ...session,
+          telebirrRefNumber: normalized,
+          status: 'submitted_for_confirmation',
+          submittedAt: nowIso,
+          updatedAt: nowIso,
+        });
+      } else if (source === 'sandbox' && typeof window !== 'undefined') {
+        const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as SandboxState;
+          parsed.transactions = parsed.transactions.map((t) =>
+            t.txRef === txRef
+              ? {
+                  ...t,
+                  telebirrRefNumber: normalized,
+                  status: 'submitted_for_confirmation',
+                  submittedAt: nowIso,
+                  updatedAt: nowIso,
+                }
+              : t
+          );
+          window.localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(parsed));
+        }
+        setSession({
+          ...session,
+          telebirrRefNumber: normalized,
+          status: 'submitted_for_confirmation',
+          submittedAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not submit Telebirr reference.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const copyPhone = () => {
+    if (!session) return;
+    void navigator.clipboard?.writeText(session.merchantTelebirrNumber);
+    setCopiedPhone(true);
+    setTimeout(() => setCopiedPhone(false), 1800);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-md space-y-4">
+        <div className="flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Merchant Console
+          </Link>
+          <span className="text-xs font-medium text-slate-500">
+            Telebirr Checkout
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+            Loading Telebirr checkout session...
+          </div>
+        ) : !session ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
+            <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+            <h1 className="text-base font-semibold text-slate-900">
+              Checkout Session Not Found
+            </h1>
+            <p className="text-xs text-slate-600">
+              This Telebirr payment link does not exist or has expired.
+            </p>
+            <Link
+              href="/"
+              className="inline-flex items-center justify-center px-4 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg"
+            >
+              Return to BirrGate
+            </Link>
+          </div>
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            {/* Merchant & Amount Header */}
+            <div className="p-6 border-b border-slate-200 space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span className="font-medium text-slate-700">
+                  {session.projectName}
+                </span>
+                <span>
+                  {session.environment === 'live' ? 'Live Telebirr' : 'Test Sandbox'}
+                </span>
+              </div>
+              <p className="text-3xl font-bold text-slate-900 font-mono tabular-nums">
+                {formatEtb(session.amount)}{' '}
+                <span className="text-base font-medium text-slate-500">ETB</span>
+              </p>
+              {session.description && (
+                <p className="text-xs text-slate-600">{session.description}</p>
+              )}
+              <p className="text-[11px] font-mono text-slate-400 break-all">
+                Ref: {session.txRef}
+              </p>
+            </div>
+
+            {/* State-Driven Body */}
+            {session.status === 'paid' ? (
+              <div className="p-6 space-y-4">
+                <div className="flex items-center gap-3 text-emerald-800">
+                  <CheckCircle2 className="w-6 h-6 shrink-0" />
+                  <div>
+                    <h1 className="text-base font-semibold text-slate-900">
+                      Telebirr Payment Confirmed
+                    </h1>
+                    <p className="text-xs text-slate-600">
+                      Amount and reference verified via Android Telebirr SMS.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Telebirr Reference</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {session.telebirrRefNumber}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Paid To</span>
+                    <span className="text-slate-900">{session.merchantTelebirrName}</span>
+                  </div>
+                </div>
+
+                {(() => {
+                  const safeReturn = isSafeHttpUrl(session.returnUrl);
+                  return safeReturn ? (
+                    <a
+                      href={safeReturn}
+                      className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors"
+                    >
+                      Continue to Merchant
+                    </a>
+                  ) : null;
+                })()}
+              </div>
+            ) : session.status === 'amount_mismatch' ? (
+              <div className="p-6 space-y-4">
+                <div className="flex items-start gap-3 text-rose-800">
+                  <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+                  <div>
+                    <h1 className="text-base font-semibold text-slate-900">
+                      Amount Mismatch Detected
+                    </h1>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Telebirr reference <code className="font-mono">{session.telebirrRefNumber}</code> was received, but the transferred ETB amount does not match {formatEtb(session.amount)} ETB. Contact {session.merchantTelebirrName}.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadSession()}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Refresh Status
+                </button>
+              </div>
+            ) : session.status === 'submitted_for_confirmation' ? (
+              <div className="p-6 space-y-4">
+                <div className="flex items-start gap-3 text-amber-800">
+                  <Hourglass className="w-5 h-5 shrink-0 mt-0.5" />
+                  <div>
+                    <h1 className="text-base font-semibold text-slate-900">
+                      Awaiting Android SMS Confirmation
+                    </h1>
+                    <p className="text-xs text-slate-600 mt-1">
+                      We received your Telebirr reference number{' '}
+                      <code className="font-mono font-semibold text-slate-900">
+                        {session.telebirrRefNumber}
+                      </code>
+                      . Our Android verifier is confirming the incoming Telebirr SMS for{' '}
+                      <span className="font-mono font-medium">
+                        {formatEtb(session.amount)} ETB
+                      </span>
+                      .
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void loadSession()}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Check Confirmation Status
+                </button>
+              </div>
+            ) : (
+              <div className="p-6 space-y-6">
+                {/* Step 1: Send via Telebirr */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                    <Smartphone className="w-4 h-4 text-emerald-700" />
+                    <span>1. Send exact ETB via Telebirr</span>
+                  </div>
+
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+                    <div>
+                      <p className="text-[11px] text-slate-500">Receiver Account Name</p>
+                      <p className="text-sm font-semibold text-slate-900">
+                        {session.merchantTelebirrName}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[11px] text-slate-500">Telebirr Number</p>
+                        <p className="text-base font-mono font-semibold text-slate-900 tabular-nums">
+                          {session.merchantTelebirrNumber}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={copyPhone}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md"
+                      >
+                        {copiedPhone ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-700" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            Copy
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Open Telebirr App or dial <code className="font-mono font-semibold">*127#</code> to transfer{' '}
+                      <span className="font-mono font-semibold text-slate-700">
+                        {formatEtb(session.amount)} ETB
+                      </span>
+                      .
+                    </p>
+                  </div>
+                </div>
+
+                {/* Step 2: Enter Reference Number */}
+                <form onSubmit={handleSubmitRef} className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="telebirr-ref-input"
+                      className="block text-xs font-semibold text-slate-900 mb-1.5"
+                    >
+                      2. Enter Telebirr Transaction Reference
+                    </label>
+                    <input
+                      id="telebirr-ref-input"
+                      type="text"
+                      value={telebirrRefInput}
+                      onChange={(e) => setTelebirrRefInput(e.target.value)}
+                      placeholder="e.g. BJU89K2L1M"
+                      required
+                      className="w-full px-3 py-2.5 text-sm font-mono uppercase bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Found in your Telebirr SMS receipt after &ldquo;transaction number is&rdquo;.
+                    </p>
+                  </div>
+
+                  {error && (
+                    <div
+                      role="alert"
+                      className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg"
+                    >
+                      {error}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full py-2.5 px-4 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors"
+                  >
+                    {submitting ? 'Submitting Reference...' : 'Confirm I Have Paid'}
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        )}
+
+        <p className="text-center text-[11px] text-slate-400">
+          Secured by BirrGate · Telebirr Payment Gateway
+        </p>
+      </div>
+    </div>
+  );
+}

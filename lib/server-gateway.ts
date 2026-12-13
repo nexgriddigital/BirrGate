@@ -1,0 +1,107 @@
+import crypto from 'node:crypto';
+import type { CheckoutSessionRecord, TransactionRecord } from './types';
+
+let fallbackSecret: string | null = null;
+
+function getSigningSecret(): string {
+  if (process.env.GATEWAY_SIGNING_SECRET && process.env.GATEWAY_SIGNING_SECRET.length >= 16) {
+    return process.env.GATEWAY_SIGNING_SECRET;
+  }
+  if (!fallbackSecret) {
+    fallbackSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return fallbackSecret;
+}
+
+export function isValidTxRefParam(txRef: string): boolean {
+  return /^[a-zA-Z0-9_\-]{16,128}$/.test(txRef);
+}
+
+export function isSafePublicHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '169.254.169.254' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function signCheckoutToken(session: CheckoutSessionRecord): string {
+  const payload = Buffer.from(JSON.stringify(session), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyCheckoutToken(token: string): CheckoutSessionRecord | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expected = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(payload)
+    .digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed.txRef !== 'string') return null;
+    return parsed as CheckoutSessionRecord;
+  } catch {
+    return null;
+  }
+}
+
+export interface IncomingAndroidSms {
+  id: string;
+  pairingCode: string;
+  smsText: string;
+  senderAddress: string;
+  deviceId: string;
+  receivedAt: string;
+}
+
+interface GatewayMemoryStore {
+  sessions: Map<string, CheckoutSessionRecord>;
+  transactions: Map<string, TransactionRecord>;
+  incomingSms: Map<string, IncomingAndroidSms[]>;
+}
+
+declare global {
+  var __birrgateMemoryStore: GatewayMemoryStore | undefined;
+}
+
+export function getMemoryStore(): GatewayMemoryStore {
+  if (!globalThis.__birrgateMemoryStore) {
+    globalThis.__birrgateMemoryStore = {
+      sessions: new Map<string, CheckoutSessionRecord>(),
+      transactions: new Map<string, TransactionRecord>(),
+      incomingSms: new Map<string, IncomingAndroidSms[]>(),
+    };
+  }
+  return globalThis.__birrgateMemoryStore;
+}
+
+export function extractBearerToken(headerValue: string | null): string | null {
+  if (!headerValue) return null;
+  const match = headerValue.match(/^Bearer\s+(.+)$/i);
+  return match?.[1]?.trim() ?? null;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "BirrGate — Telebirr Payment Gateway",
+  "description": "Multi-project Ethiopian Telebirr payment gateway with API key management, hosted checkout, webhook logs, and Android SMS confirmation API.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

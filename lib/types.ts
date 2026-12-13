@@ -1,0 +1,111 @@
+export type GatewayEnvironment = 'test' | 'live';
+
+export type ProjectStatus = 'active' | 'paused';
+
+export type TransactionStatus =
+  | 'awaiting_payment'
+  | 'submitted_for_confirmation'
+  | 'paid'
+  | 'amount_mismatch'
+  | 'failed'
+  | 'expired';
+
+export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed' | 'none';
+
+export type SmsMatchStatus =
+  | 'matched'
+  | 'amount_mismatch'
+  | 'ref_not_found'
+  | 'duplicate'
+  | 'parse_error';
+
+export interface MerchantProject {
+  id: string;
+  ownerId: string;
+  name: string;
+  slug: string;
+  environment: GatewayEnvironment;
+  telebirrNumber: string;
+  telebirrAccountName: string;
+  webhookUrl?: string;
+  returnUrl?: string;
+  publicKey: string;
+  secretKeyPrefix: string;
+  secretKeyHash: string;
+  androidPairingCode: string;
+  status: ProjectStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransactionRecord {
+  txRef: string;
+  ownerId: string;
+  projectId: string;
+  projectName: string;
+  environment: GatewayEnvironment;
+  amount: number;
+  currency: 'ETB';
+  telebirrPayToNumber: string;
+  telebirrPayToName: string;
+  customerName: string;
+  customerEmail?: string;
+  payerPhone?: string;
+  description?: string;
+  telebirrRefNumber?: string;
+  parsedSmsAmount?: number;
+  status: TransactionStatus;
+  webhookStatus: WebhookDeliveryStatus;
+  returnUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+  submittedAt?: string;
+  confirmedAt?: string;
+}
+
+export interface CheckoutSessionRecord {
+  txRef: string;
+  ownerId: string;
+  projectId: string;
+  projectName: string;
+  environment: GatewayEnvironment;
+  amount: number;
+  currency: 'ETB';
+  merchantTelebirrNumber: string;
+  merchantTelebirrName: string;
+  description?: string;
+  telebirrRefNumber?: string;
+  status: TransactionStatus;
+  returnUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+  submittedAt?: string;
+  confirmedAt?: string;
+}
+
+export interface SmsConfirmationRecord {
+  id: string;
+  ownerId: string;
+  projectId: string;
+  txRef?: string;
+  rawSmsText: string;
+  senderAddress?: string;
+  parsedAmount?: number;
+  parsedRefNumber?: string;
+  parsedSenderName?: string;
+  matchStatus: SmsMatchStatus;
+  deviceId?: string;
+  createdAt: string;
+}
+
+export interface WebhookLogRecord {
+  id: string;
+  ownerId: string;
+  projectId: string;
+  txRef: string;
+  event: 'charge.submitted' | 'charge.success' | 'charge.mismatch';
+  targetUrl: string;
+  httpStatus: number;
+  payloadSummary: string;
+  createdAt: string;
+}

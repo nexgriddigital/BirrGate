@@ -1,0 +1,300 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isVerified() && request.auth.uid == ownerId;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'slug', 'environment',
+          'telebirrNumber', 'telebirrAccountName', 'publicKey',
+          'secretKeyPrefix', 'secretKeyHash', 'androidPairingCode',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'slug', 'environment',
+          'telebirrNumber', 'telebirrAccountName', 'webhookUrl', 'returnUrl',
+          'publicKey', 'secretKeyPrefix', 'secretKeyHash', 'androidPairingCode',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.environment in ['test', 'live']
+        && data.telebirrNumber is string && data.telebirrNumber.size() >= 10 && data.telebirrNumber.size() <= 16 && data.telebirrNumber.matches('^(09|07|\\+?2519|\\+?2517)[0-9]{8}$')
+        && data.telebirrAccountName is string && data.telebirrAccountName.size() >= 2 && data.telebirrAccountName.size() <= 100
+        && (!('webhookUrl' in data) || (data.webhookUrl is string && data.webhookUrl.size() <= 300))
+        && (!('returnUrl' in data) || (data.returnUrl is string && data.returnUrl.size() <= 300))
+        && data.publicKey is string && data.publicKey.size() >= 16 && data.publicKey.size() <= 100
+        && data.secretKeyPrefix is string && data.secretKeyPrefix.size() >= 10 && data.secretKeyPrefix.size() <= 32
+        && data.secretKeyHash is string && data.secretKeyHash.size() >= 32 && data.secretKeyHash.size() <= 128
+        && data.androidPairingCode is string && data.androidPairingCode.size() >= 8 && data.androidPairingCode.size() <= 64
+        && data.status in ['active', 'paused']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'txRef', 'ownerId', 'projectId', 'projectName', 'environment',
+          'amount', 'currency', 'telebirrPayToNumber', 'telebirrPayToName',
+          'customerName', 'status', 'webhookStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'txRef', 'ownerId', 'projectId', 'projectName', 'environment',
+          'amount', 'currency', 'telebirrPayToNumber', 'telebirrPayToName',
+          'customerName', 'customerEmail', 'payerPhone', 'description',
+          'telebirrRefNumber', 'parsedSmsAmount', 'status', 'webhookStatus',
+          'returnUrl', 'createdAt', 'updatedAt', 'submittedAt', 'confirmedAt'
+        ])
+        && isValidId(data.txRef) && data.txRef.size() >= 16
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.projectId)
+        && data.projectName is string && data.projectName.size() >= 2 && data.projectName.size() <= 80
+        && data.environment in ['test', 'live']
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && data.currency == 'ETB'
+        && data.telebirrPayToNumber is string && data.telebirrPayToNumber.size() >= 10 && data.telebirrPayToNumber.size() <= 16
+        && data.telebirrPayToName is string && data.telebirrPayToName.size() >= 2 && data.telebirrPayToName.size() <= 100
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 120))
+        && (!('payerPhone' in data) || (data.payerPhone is string && data.payerPhone.size() <= 20))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 200))
+        && (!('telebirrRefNumber' in data) || (data.telebirrRefNumber is string && data.telebirrRefNumber.size() <= 40))
+        && (!('parsedSmsAmount' in data) || (data.parsedSmsAmount is number && data.parsedSmsAmount >= 0 && data.parsedSmsAmount <= 10000000))
+        && data.status in ['awaiting_payment', 'submitted_for_confirmation', 'paid', 'amount_mismatch', 'failed', 'expired']
+        && data.webhookStatus in ['pending', 'delivered', 'failed', 'none']
+        && (!('returnUrl' in data) || (data.returnUrl is string && data.returnUrl.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('submittedAt' in data) || data.submittedAt is timestamp)
+        && (!('confirmedAt' in data) || data.confirmedAt is timestamp);
+    }
+
+    function isValidCheckoutSession(data) {
+      return data.keys().hasAll([
+          'txRef', 'ownerId', 'projectId', 'projectName', 'environment',
+          'amount', 'currency', 'merchantTelebirrNumber', 'merchantTelebirrName',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'txRef', 'ownerId', 'projectId', 'projectName', 'environment',
+          'amount', 'currency', 'merchantTelebirrNumber', 'merchantTelebirrName',
+          'description', 'telebirrRefNumber', 'status', 'returnUrl',
+          'createdAt', 'updatedAt', 'submittedAt', 'confirmedAt'
+        ])
+        && isValidId(data.txRef) && data.txRef.size() >= 16
+        && data.ownerId is string && data.ownerId.size() >= 4 && data.ownerId.size() <= 128
+        && isValidId(data.projectId)
+        && data.projectName is string && data.projectName.size() >= 2 && data.projectName.size() <= 80
+        && data.environment in ['test', 'live']
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && data.currency == 'ETB'
+        && data.merchantTelebirrNumber is string && data.merchantTelebirrNumber.size() >= 10 && data.merchantTelebirrNumber.size() <= 16
+        && data.merchantTelebirrName is string && data.merchantTelebirrName.size() >= 2 && data.merchantTelebirrName.size() <= 100
+        && (!('description' in data) || (data.description is string && data.description.size() <= 200))
+        && (!('telebirrRefNumber' in data) || (data.telebirrRefNumber is string && data.telebirrRefNumber.size() <= 40))
+        && data.status in ['awaiting_payment', 'submitted_for_confirmation', 'paid', 'amount_mismatch', 'failed', 'expired']
+        && (!('returnUrl' in data) || (data.returnUrl is string && data.returnUrl.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('submittedAt' in data) || data.submittedAt is timestamp)
+        && (!('confirmedAt' in data) || data.confirmedAt is timestamp);
+    }
+
+    function isValidSmsConfirmation(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'projectId', 'rawSmsText', 'matchStatus', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'txRef', 'rawSmsText',
+          'senderAddress', 'parsedAmount', 'parsedRefNumber',
+          'parsedSenderName', 'matchStatus', 'deviceId', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.projectId)
+        && (!('txRef' in data) || (data.txRef is string && data.txRef.size() <= 128))
+        && data.rawSmsText is string && data.rawSmsText.size() >= 5 && data.rawSmsText.size() <= 1000
+        && (!('senderAddress' in data) || (data.senderAddress is string && data.senderAddress.size() <= 40))
+        && (!('parsedAmount' in data) || (data.parsedAmount is number && data.parsedAmount >= 0 && data.parsedAmount <= 10000000))
+        && (!('parsedRefNumber' in data) || (data.parsedRefNumber is string && data.parsedRefNumber.size() <= 40))
+        && (!('parsedSenderName' in data) || (data.parsedSenderName is string && data.parsedSenderName.size() <= 100))
+        && data.matchStatus in ['matched', 'amount_mismatch', 'ref_not_found', 'duplicate', 'parse_error']
+        && (!('deviceId' in data) || (data.deviceId is string && data.deviceId.size() <= 80))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWebhookLog(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'txRef', 'event',
+          'targetUrl', 'httpStatus', 'payloadSummary', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'txRef', 'event',
+          'targetUrl', 'httpStatus', 'payloadSummary', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.projectId)
+        && data.txRef is string && data.txRef.size() >= 4 && data.txRef.size() <= 128
+        && data.event in ['charge.submitted', 'charge.success', 'charge.mismatch']
+        && data.targetUrl is string && data.targetUrl.size() <= 300
+        && data.httpStatus is number && data.httpStatus >= 100 && data.httpStatus <= 599
+        && data.payloadSummary is string && data.payloadSummary.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isOwner(existing().ownerId);
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().id == projectId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'telebirrNumber', 'telebirrAccountName', 'webhookUrl', 'returnUrl', 'status', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'publicKey', 'secretKeyPrefix', 'secretKeyHash', 'androidPairingCode', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(projectId) && isOwner(existing().ownerId);
+    }
+
+    match /transactions/{txRef} {
+      allow get: if isValidId(txRef) && isOwner(existing().ownerId);
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(txRef)
+        && txRef.size() >= 16
+        && isValidTransaction(incoming())
+        && incoming().txRef == txRef
+        && incoming().status == 'awaiting_payment'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+        && get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified()
+        && isValidId(txRef)
+        && isValidTransaction(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().txRef == existing().txRef
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !(existing().status in ['paid', 'failed', 'expired'])
+        && (
+          (existing().status == 'awaiting_payment'
+            && incoming().status == 'submitted_for_confirmation'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['telebirrRefNumber', 'payerPhone', 'status', 'submittedAt', 'updatedAt']))
+          || (incoming().status in ['paid', 'amount_mismatch', 'failed', 'expired']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['telebirrRefNumber', 'parsedSmsAmount', 'status', 'webhookStatus', 'confirmedAt', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /checkoutSessions/{txRef} {
+      allow get: if isValidId(txRef) && txRef.size() >= 16;
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(txRef)
+        && txRef.size() >= 16
+        && isValidCheckoutSession(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().txRef == txRef
+        && incoming().status == 'awaiting_payment'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+        && get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(txRef)
+        && txRef.size() >= 16
+        && isValidCheckoutSession(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().txRef == existing().txRef
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !(existing().status in ['paid', 'failed', 'expired'])
+        && (
+          (existing().status == 'awaiting_payment'
+            && incoming().status == 'submitted_for_confirmation'
+            && 'telebirrRefNumber' in incoming()
+            && incoming().telebirrRefNumber is string
+            && incoming().telebirrRefNumber.size() >= 4
+            && incoming().telebirrRefNumber.size() <= 40
+            && incoming().submittedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['telebirrRefNumber', 'status', 'submittedAt', 'updatedAt']))
+          || (isVerified()
+            && existing().ownerId == request.auth.uid
+            && incoming().status in ['paid', 'amount_mismatch', 'failed', 'expired']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['telebirrRefNumber', 'status', 'confirmedAt', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /smsConfirmations/{confirmationId} {
+      allow get: if isValidId(confirmationId) && isOwner(existing().ownerId);
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(confirmationId)
+        && isValidSmsConfirmation(incoming())
+        && incoming().id == confirmationId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+        && get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /webhookLogs/{logId} {
+      allow get: if isValidId(logId) && isOwner(existing().ownerId);
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidWebhookLog(incoming())
+        && incoming().id == logId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+        && get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

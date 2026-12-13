@@ -1,0 +1,428 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, Smartphone } from 'lucide-react';
+import { parseTelebirrSms } from '@/lib/telebirr-parser';
+import { formatEtb } from '@/lib/api-keys';
+import { SmsMatchStatusText } from './StatusIndicator';
+import type {
+  MerchantProject,
+  SmsConfirmationRecord,
+  TransactionRecord,
+  WebhookLogRecord,
+} from '@/lib/types';
+
+interface AndroidVerifierViewProps {
+  projects: MerchantProject[];
+  activeProject: MerchantProject | null;
+  transactions: TransactionRecord[];
+  smsConfirmations: SmsConfirmationRecord[];
+  webhookLogs: WebhookLogRecord[];
+  prefillTx: TransactionRecord | null;
+  onConfirmSms: (input: {
+    project: MerchantProject;
+    smsText: string;
+    deviceId: string;
+  }) => Promise<{ matchReason: string; matchStatus: string }>;
+}
+
+export function AndroidVerifierView({
+  projects,
+  activeProject,
+  transactions,
+  smsConfirmations,
+  webhookLogs,
+  prefillTx,
+  onConfirmSms,
+}: AndroidVerifierViewProps) {
+  const defaultPending = useMemo(
+    () =>
+      prefillTx ||
+      transactions.find((t) => t.status === 'submitted_for_confirmation') ||
+      transactions.find((t) => t.status === 'awaiting_payment') ||
+      null,
+    [prefillTx, transactions]
+  );
+
+  const [selectedProjectId, setSelectedProjectId] = useState(
+    defaultPending?.projectId || activeProject?.id || projects[0]?.id || ''
+  );
+  const [deviceId, setDeviceId] = useState('android-telebirr-pos-01');
+  const [smsText, setSmsText] = useState(() => {
+    if (defaultPending) {
+      const ref = defaultPending.telebirrRefNumber || '';
+      return ref
+        ? `Dear Customer, You have received ETB ${defaultPending.amount.toFixed(2)} from ${defaultPending.customerName} on 12/12/2026 15:10:00. Your transaction number is ${ref}.`
+        : '';
+    }
+    return '';
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [resultBanner, setResultBanner] = useState<{
+    status: string;
+    message: string;
+  } | null>(null);
+  const [copiedKotlin, setCopiedKotlin] = useState(false);
+
+  const targetProject =
+    projects.find((p) => p.id === selectedProjectId) || activeProject || projects[0] || null;
+
+  const liveParsed = useMemo(() => parseTelebirrSms(smsText), [smsText]);
+
+  const loadSample = (mode: 'match' | 'mismatch' | 'unknown') => {
+    const pending =
+      transactions.find(
+        (t) =>
+          t.projectId === targetProject?.id &&
+          t.status === 'submitted_for_confirmation'
+      ) ||
+      transactions.find((t) => t.status === 'submitted_for_confirmation') ||
+      transactions[0];
+
+    if (mode === 'match' && pending) {
+      if (pending.projectId !== selectedProjectId) {
+        setSelectedProjectId(pending.projectId);
+      }
+      const ref = pending.telebirrRefNumber || 'BJU89K2L1M';
+      setSmsText(
+        `Dear Customer, You have received ETB ${pending.amount.toFixed(2)} from ${pending.customerName} (251922334455) on 12/12/2026 15:12:00. Your transaction number is ${ref}. Your current balance is ETB 24,500.00.`
+      );
+      return;
+    }
+
+    if (mode === 'mismatch' && pending) {
+      if (pending.projectId !== selectedProjectId) {
+        setSelectedProjectId(pending.projectId);
+      }
+      const wrongAmount = Math.max(10, pending.amount - 150);
+      const ref = pending.telebirrRefNumber || 'BJU89K2L1M';
+      setSmsText(
+        `Dear Customer, You have received ETB ${wrongAmount.toFixed(2)} from ${pending.customerName} (251922334455) on 12/12/2026 15:14:00. Your transaction number is ${ref}. Your current balance is ETB 24,350.00.`
+      );
+      return;
+    }
+
+    setSmsText(
+      'Dear Customer, You have received ETB 650.00 from Kebede Worku (251944556677) on 12/12/2026 15:18:00. Your transaction number is UNK9991112. Your current balance is ETB 12,100.00.'
+    );
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetProject) return;
+    setSubmitting(true);
+    setResultBanner(null);
+    try {
+      const res = await onConfirmSms({
+        project: targetProject,
+        smsText,
+        deviceId: deviceId.trim() || 'android-telebirr-pos-01',
+      });
+      setResultBanner({ status: res.matchStatus, message: res.matchReason });
+    } catch (err) {
+      setResultBanner({
+        status: 'error',
+        message: err instanceof Error ? err.message : 'Verification failed.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const kotlinSnippet = `// Android SmsReceiver -> BirrGate POST /api/v1/telebirr/confirm-sms
+val payload = JSONObject().apply {
+    put("sms_text", incomingTelebirrSmsBody)
+    put("sender_address", "telebirr")
+    put("device_id", Build.MODEL)
+}
+val request = Request.Builder()
+    .url("https://your-gateway-host/api/v1/telebirr/confirm-sms")
+    .addHeader("X-Android-Pairing-Code", "${targetProject?.androidPairingCode || 'BG-ANDR-XXXX'}")
+    .addHeader("Content-Type", "application/json")
+    .post(payload.toString().toRequestBody("application/json".toMediaType()))
+    .build()`;
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+          Android Telebirr SMS Verifier
+        </h1>
+        <p className="text-sm text-slate-600 mt-1">
+          Test and monitor how the companion Android app reads incoming Telebirr SMS receipts, extracts amount and reference number, and confirms customer payments.
+        </p>
+      </div>
+
+      {/* Interactive Simulator + Live Parser */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-emerald-700" />
+              <h2 className="text-base font-semibold text-slate-900">
+                Simulate Incoming Android SMS
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={transactions.length === 0}
+                onClick={() => loadSample('match')}
+                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-md transition-colors"
+              >
+                Fill From Pending Order
+              </button>
+              <button
+                type="button"
+                disabled={transactions.length === 0}
+                onClick={() => loadSample('mismatch')}
+                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-md transition-colors"
+              >
+                Test Amount Mismatch
+              </button>
+              <button
+                type="button"
+                onClick={() => loadSample('unknown')}
+                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+              >
+                Test Unknown Ref
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="sms-project" className="block text-xs font-medium text-slate-700 mb-1.5">
+                Target Project
+              </label>
+              <select
+                id="sms-project"
+                value={targetProject?.id || ''}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+                disabled={projects.length === 0}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:bg-slate-50 disabled:text-slate-500"
+              >
+                {projects.length === 0 ? (
+                  <option value="">No projects created yet</option>
+                ) : (
+                  projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.telebirrNumber})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="sms-device" className="block text-xs font-medium text-slate-700 mb-1.5">
+                Android Device ID
+              </label>
+              <input
+                id="sms-device"
+                type="text"
+                value={deviceId}
+                onChange={(e) => setDeviceId(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="sms-body" className="block text-xs font-medium text-slate-700 mb-1.5">
+              Telebirr SMS Text
+            </label>
+            <textarea
+              id="sms-body"
+              rows={4}
+              value={smsText}
+              onChange={(e) => setSmsText(e.target.value)}
+              placeholder="Paste incoming Telebirr SMS receipt here (e.g. You have received ETB 500.00... Your transaction number is ...)"
+              required
+              className="w-full px-3 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+          </div>
+
+          {resultBanner && (
+            <div
+              role="status"
+              className={`p-3.5 rounded-lg border text-xs font-medium ${
+                resultBanner.status === 'matched'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : resultBanner.status === 'amount_mismatch' || resultBanner.status === 'error'
+                    ? 'bg-rose-50 border-rose-200 text-rose-900'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+              }`}
+            >
+              {resultBanner.message}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-xs text-slate-500">
+              Pairing code: <code className="font-mono text-slate-700">{targetProject?.androidPairingCode || '—'}</code>
+            </span>
+            <button
+              type="submit"
+              disabled={submitting || !targetProject}
+              className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+            >
+              {submitting ? 'Verifying...' : 'Verify & Confirm SMS'}
+            </button>
+          </div>
+        </form>
+
+        {/* Live Extracted Fields Preview */}
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-5">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Live SMS Extraction Preview
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Real-time parser output shared by BirrGate API and the Android app.
+            </p>
+
+            <dl className="mt-5 space-y-3.5 text-sm">
+              <div className="flex items-center justify-between py-2 border-b border-slate-100">
+                <dt className="text-slate-500">Valid Incoming Telebirr</dt>
+                <dd className={`font-medium ${liveParsed.ok ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {liveParsed.ok ? `Yes (${liveParsed.confidence} confidence)` : 'No'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-2 border-b border-slate-100">
+                <dt className="text-slate-500">Extracted Amount</dt>
+                <dd className="font-mono tabular-nums font-semibold text-slate-900">
+                  {liveParsed.amount !== null ? `${formatEtb(liveParsed.amount)} ETB` : '—'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-2 border-b border-slate-100">
+                <dt className="text-slate-500">Reference Number</dt>
+                <dd className="font-mono font-semibold text-slate-900">
+                  {liveParsed.referenceNumber || '—'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-2 border-b border-slate-100">
+                <dt className="text-slate-500">Sender Name</dt>
+                <dd className="text-slate-900">{liveParsed.senderName || '—'}</dd>
+              </div>
+              <div className="flex items-center justify-between py-2">
+                <dt className="text-slate-500">Sender Phone</dt>
+                <dd className="font-mono text-slate-900">{liveParsed.senderPhone || '—'}</dd>
+              </div>
+            </dl>
+          </div>
+
+          {!liveParsed.ok && liveParsed.reason && (
+            <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">
+              {liveParsed.reason}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Android Kotlin Integration Contract */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Android Confirmation App Integration Contract
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Endpoint your companion Android SMS listener calls when a Telebirr SMS arrives.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard?.writeText(kotlinSnippet);
+              setCopiedKotlin(true);
+              setTimeout(() => setCopiedKotlin(false), 1800);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+          >
+            {copiedKotlin ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedKotlin ? 'Copied' : 'Copy Kotlin Snippet'}
+          </button>
+        </div>
+        <pre className="p-4 bg-slate-900 text-slate-100 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
+          {kotlinSnippet}
+        </pre>
+      </section>
+
+      {/* SMS Confirmation History + Webhook Log */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-200">
+            <h2 className="text-base font-semibold text-slate-900">
+              SMS Verification Log
+            </h2>
+          </div>
+          {smsConfirmations.length === 0 ? (
+            <p className="p-6 text-sm text-slate-500">
+              No SMS confirmations logged yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {smsConfirmations.slice(0, 6).map((item) => (
+                <div key={item.id} className="p-4 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-medium text-slate-900">
+                      {item.parsedRefNumber || 'No Ref'} ·{' '}
+                      {typeof item.parsedAmount === 'number'
+                        ? `${formatEtb(item.parsedAmount)} ETB`
+                        : '—'}
+                    </span>
+                    <SmsMatchStatusText status={item.matchStatus} />
+                  </div>
+                  <p className="text-xs text-slate-600 line-clamp-2 font-mono">
+                    {item.rawSmsText}
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Device: {item.deviceId || 'unknown'}
+                    {item.txRef ? ` · Order ${item.txRef}` : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-200">
+            <h2 className="text-base font-semibold text-slate-900">
+              Outbound Webhook Deliveries
+            </h2>
+          </div>
+          {webhookLogs.length === 0 ? (
+            <p className="p-6 text-sm text-slate-500">
+              No webhook events dispatched yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {webhookLogs.slice(0, 6).map((log) => (
+                <div key={log.id} className="p-4 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-900">
+                      {log.event}
+                    </span>
+                    <span className="text-xs font-mono text-emerald-700">
+                      HTTP {log.httpStatus}
+                    </span>
+                  </div>
+                  <p className="text-xs font-mono text-slate-600 truncate">
+                    {log.targetUrl}
+                  </p>
+                  <p className="text-xs font-mono text-slate-500 truncate">
+                    {log.payloadSummary}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
