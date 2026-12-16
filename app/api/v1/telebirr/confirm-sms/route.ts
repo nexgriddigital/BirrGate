@@ -13,6 +13,10 @@ import {
   issueVerifiedPublicReceiptFromSession,
   issueVerifiedReceipt,
 } from '@/lib/receipts';
+import {
+  loadWorkspaceState,
+  syncExternalSmsUpdate,
+} from '@/lib/workspace-server';
 
 const PAIRING_CODE_PATTERN = /^BG-ANDR-[A-Z0-9]{8,32}$/;
 
@@ -86,6 +90,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  loadWorkspaceState();
   const store = getMemoryStore();
 
   if (hasValidPairing) {
@@ -170,6 +175,8 @@ export async function POST(req: NextRequest) {
         store.receipts.set(match.matchedTxRef, generatedReceipt);
       }
     }
+
+    syncExternalSmsUpdate(match.matchedTxRef);
   }
 
   return NextResponse.json({

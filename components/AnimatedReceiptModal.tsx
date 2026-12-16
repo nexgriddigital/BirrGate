@@ -129,6 +129,9 @@ function AnimatedReceiptDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="animated-receipt-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="w-full max-w-md my-auto flex flex-col items-center">
         {/* Top Printer Slot Bar (Hidden on Print) */}
@@ -218,8 +221,8 @@ function AnimatedReceiptDialog({
               transition={{ delay: 0.38, duration: 0.35 }}
               className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center space-y-1.5"
             >
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 tracking-wide">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                 <span>PAID · TELEBIRR SMS VERIFIED</span>
               </div>
               <p className="text-3xl font-bold font-mono tabular-nums text-slate-900 tracking-tight">

@@ -7,6 +7,10 @@ import {
   signCheckoutToken,
   verifyCheckoutToken,
 } from '@/lib/server-gateway';
+import {
+  loadWorkspaceState,
+  syncPublicCheckoutSubmission,
+} from '@/lib/workspace-server';
 import type { CheckoutSessionRecord } from '@/lib/types';
 
 export async function GET(
@@ -18,6 +22,7 @@ export async function GET(
     return NextResponse.json({ error: 'Invalid txRef' }, { status: 400 });
   }
 
+  loadWorkspaceState();
   const store = getMemoryStore();
   let session = store.sessions.get(txRef) ?? null;
 
@@ -49,6 +54,7 @@ export async function PUT(
     return NextResponse.json({ error: 'Invalid txRef' }, { status: 400 });
   }
 
+  loadWorkspaceState();
   const store = getMemoryStore();
   const existing = store.sessions.get(txRef);
   if (existing) {
@@ -102,7 +108,7 @@ export async function PUT(
 
   const session: CheckoutSessionRecord = {
     txRef,
-    ownerId: 'sandbox_merchant',
+    ownerId: 'usr_master_amanueal',
     projectId,
     projectName,
     environment: body.environment === 'live' ? 'live' : 'test',
@@ -152,6 +158,7 @@ export async function POST(
     );
   }
 
+  loadWorkspaceState();
   const store = getMemoryStore();
   let session = store.sessions.get(txRef) ?? null;
   if (!session && typeof body.sessionToken === 'string') {
@@ -192,6 +199,8 @@ export async function POST(
       updatedAt: nowIso,
     });
   }
+
+  syncPublicCheckoutSubmission(txRef, normalized, nowIso);
 
   return NextResponse.json({ session: updated });
 }

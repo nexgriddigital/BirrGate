@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DM_Sans, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
-import { FirebaseProvider } from '@/components/FirebaseProvider';
+import { AuthProvider } from '@/components/AuthProvider';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -57,7 +57,7 @@ export default function RootLayout({
     >
       <body suppressHydrationWarning className="min-h-screen bg-slate-50 text-slate-900">
         <ErrorBoundary>
-          <FirebaseProvider>{children}</FirebaseProvider>
+          <AuthProvider>{children}</AuthProvider>
         </ErrorBoundary>
       </body>
     </html>

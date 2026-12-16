@@ -27,7 +27,7 @@ interface OverviewViewProps {
   onOpenNewPayment: () => void;
   onOpenNewProject: () => void;
   onNavigateTab: (
-    tab: 'overview' | 'projects' | 'transactions' | 'android' | 'docs'
+    tab: 'overview' | 'projects' | 'transactions' | 'android' | 'docs' | 'settings'
   ) => void;
   onSelectTransaction: (tx: TransactionRecord) => void;
   onOpenReceipt?: (tx: TransactionRecord) => void;

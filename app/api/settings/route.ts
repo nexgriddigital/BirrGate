@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  getGatewaySettings,
+  isMasterUser,
+  requireAuthenticatedRequest,
+  updateGatewaySettingsByMaster,
+} from '@/lib/auth-server';
+
+export async function GET(req: NextRequest) {
+  const actor = requireAuthenticatedRequest(req);
+  if (!actor) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+
+  return NextResponse.json({ settings: getGatewaySettings() });
+}
+
+export async function PATCH(req: NextRequest) {
+  const actor = requireAuthenticatedRequest(req);
+  if (!actor) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+  if (!isMasterUser(actor)) {
+    return NextResponse.json(
+      { error: 'Only the Master User (Amanueal_G) can modify organization settings.' },
+      { status: 403 }
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+  }
+
+  const res = updateGatewaySettingsByMaster(actor, {
+    organizationName:
+      typeof body.organizationName === 'string'
+        ? body.organizationName
+        : undefined,
+    defaultReturnUrl:
+      typeof body.defaultReturnUrl === 'string'
+        ? body.defaultReturnUrl
+        : undefined,
+    defaultWebhookUrl:
+      typeof body.defaultWebhookUrl === 'string'
+        ? body.defaultWebhookUrl
+        : undefined,
+    autoIssueReceiptOnSmsMatch:
+      typeof body.autoIssueReceiptOnSmsMatch === 'boolean'
+        ? body.autoIssueReceiptOnSmsMatch
+        : undefined,
+    strictAmountMatch:
+      typeof body.strictAmountMatch === 'boolean'
+        ? body.strictAmountMatch
+        : undefined,
+  });
+
+  if (!res.ok) {
+    return NextResponse.json({ error: res.error }, { status: res.status });
+  }
+
+  return NextResponse.json({ settings: res.settings });
+}

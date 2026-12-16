@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowUpRight,
@@ -61,6 +61,17 @@ export function TransactionsView({
   const [projectFilter, setProjectFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | TransactionStatus>('all');
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!selectedTx) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onSelectTx(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [selectedTx, onSelectTx]);
 
   const receiptByTxRef = useMemo(() => {
     const map = new Map<string, ReceiptRecord>();
@@ -293,6 +304,9 @@ export function TransactionsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="tx-detail-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onSelectTx(null);
+          }}
         >
           <div className="w-full max-w-md bg-white h-full border-l border-slate-200 p-6 overflow-y-auto space-y-6">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">

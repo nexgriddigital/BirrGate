@@ -8,41 +8,21 @@ import {
   BookOpen,
   KeyRound,
   LayoutDashboard,
-  LogIn,
   LogOut,
   Menu,
+  Settings,
   ShieldCheck,
   Smartphone,
   X,
 } from 'lucide-react';
-import { useFirebaseAuth } from './FirebaseProvider';
-import {
-  createFirestorePaymentSession,
-  createFirestoreProject,
-  deleteFirestoreProject,
-  ensureFirestoreReceiptForPaidTransaction,
-  fetchMerchantWorkspace,
-  processFirestoreSmsConfirmation,
-  rotateFirestoreProjectKeys,
-  updateFirestoreProjectStatus,
-} from '@/lib/gateway-store';
-import { createInitialSandboxState, type SandboxState } from '@/lib/seed-data';
-import {
-  generateProjectId,
-  generateProjectKeys,
-  generateTxRef,
-} from '@/lib/api-keys';
-import { matchPaymentWithSms, parseTelebirrSms } from '@/lib/telebirr-parser';
-import {
-  canAccessReceipt,
-  ensureUniqueReceiptForTransaction,
-  resolveMerchantActorRole,
-} from '@/lib/receipts';
+import { useAuth } from './AuthProvider';
+import { SignInScreen } from './SignInScreen';
 import { OverviewView } from './OverviewView';
 import { ProjectsView } from './ProjectsView';
 import { TransactionsView } from './TransactionsView';
 import { AndroidVerifierView } from './AndroidVerifierView';
 import { ApiDocsView } from './ApiDocsView';
+import { SettingsView } from './SettingsView';
 import { CreateProjectModal } from './CreateProjectModal';
 import { CreatePaymentModal } from './CreatePaymentModal';
 import { AnimatedReceiptModal } from './AnimatedReceiptModal';
@@ -53,7 +33,6 @@ import type {
   ReceiptRecord,
   SmsConfirmationRecord,
   TransactionRecord,
-  TransactionStatus,
   WebhookLogRecord,
 } from '@/lib/types';
 
@@ -62,53 +41,19 @@ export type ConsoleTab =
   | 'projects'
   | 'transactions'
   | 'android'
-  | 'docs';
-
-const SANDBOX_STORAGE_KEY = 'birrgate_sandbox_v2';
-
-function loadSandboxFromStorage(): SandboxState {
-  if (typeof window === 'undefined') return createInitialSandboxState();
-  try {
-    window.localStorage.removeItem('birrgate_sandbox_v1');
-    const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<SandboxState>;
-      if (parsed && Array.isArray(parsed.projects)) {
-        return {
-          projects: parsed.projects,
-          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-          smsConfirmations: Array.isArray(parsed.smsConfirmations)
-            ? parsed.smsConfirmations
-            : [],
-          webhookLogs: Array.isArray(parsed.webhookLogs) ? parsed.webhookLogs : [],
-          receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
-        };
-      }
-    }
-  } catch {
-    // ignore storage read error
-  }
-  const initial = createInitialSandboxState();
-  try {
-    window.localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(initial));
-  } catch {
-    // ignore storage write error
-  }
-  return initial;
-}
-
-function saveSandboxToStorage(state: SandboxState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore storage write error
-  }
-}
+  | 'docs'
+  | 'settings';
 
 export function GatewayConsole() {
-  const { user, authReady, authError, signInWithGoogle, logOut } =
-    useFirebaseAuth();
+  const { user } = useAuth();
+  if (!user) {
+    return <SignInScreen />;
+  }
+  return <AuthenticatedConsole key={user.id} />;
+}
+
+function AuthenticatedConsole() {
+  const { user, token, settings, logout, authFetch } = useAuth();
 
   const [activeTab, setActiveTab] = useState<ConsoleTab>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -145,91 +90,85 @@ export function GatewayConsole() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  useEffect(() => {
-    if (!authReady) return;
-    let cancelled = false;
+  const loadWorkspace = useCallback(async () => {
+    if (!user || !token) return;
+    const res = await authFetch('/api/workspace');
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      projects: MerchantProject[];
+      transactions: TransactionRecord[];
+      smsConfirmations: SmsConfirmationRecord[];
+      webhookLogs: WebhookLogRecord[];
+      receipts: ReceiptRecord[];
+    };
+    setProjects(data.projects);
+    setTransactions(data.transactions);
+    setSmsConfirmations(data.smsConfirmations);
+    setWebhookLogs(data.webhookLogs);
+    setReceipts(data.receipts);
+    setActiveProjectId((prev) =>
+      data.projects.some((p) => p.id === prev)
+        ? prev
+        : data.projects[0]?.id || ''
+    );
+  }, [user, token, authFetch]);
 
-    const syncWorkspace = async () => {
+  useEffect(() => {
+    if (!user || !token) return;
+    let cancelled = false;
+    async function init() {
       try {
-        if (user) {
-          const data = await fetchMerchantWorkspace(user.uid);
-          if (cancelled) return;
-          setProjects(data.projects);
-          setTransactions(data.transactions);
-          setSmsConfirmations(data.smsConfirmations);
-          setWebhookLogs(data.webhookLogs);
-          setReceipts(data.receipts);
-          setActiveProjectId((prev) =>
-            data.projects.some((p) => p.id === prev)
-              ? prev
-              : data.projects[0]?.id || ''
-          );
-        } else {
-          await Promise.resolve();
-          if (cancelled) return;
-          const sandbox = loadSandboxFromStorage();
-          setProjects(sandbox.projects);
-          setTransactions(sandbox.transactions);
-          setSmsConfirmations(sandbox.smsConfirmations);
-          setWebhookLogs(sandbox.webhookLogs);
-          setReceipts(sandbox.receipts);
-          setActiveProjectId((prev) =>
-            sandbox.projects.some((p) => p.id === prev)
-              ? prev
-              : sandbox.projects[0]?.id || ''
-          );
-        }
+        const res = await authFetch('/api/workspace');
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          projects: MerchantProject[];
+          transactions: TransactionRecord[];
+          smsConfirmations: SmsConfirmationRecord[];
+          webhookLogs: WebhookLogRecord[];
+          receipts: ReceiptRecord[];
+        };
+        if (cancelled) return;
+        setProjects(data.projects);
+        setTransactions(data.transactions);
+        setSmsConfirmations(data.smsConfirmations);
+        setWebhookLogs(data.webhookLogs);
+        setReceipts(data.receipts);
+        setActiveProjectId((prev) =>
+          data.projects.some((p) => p.id === prev)
+            ? prev
+            : data.projects[0]?.id || ''
+        );
       } finally {
         if (!cancelled) {
           setWorkspaceLoaded(true);
         }
       }
-    };
-
-    void syncWorkspace();
+    }
+    void init();
     return () => {
       cancelled = true;
     };
-  }, [authReady, user]);
-
-  // Sync sandbox state on window focus (so returning from /pay/[txRef] reflects customer Ref submission)
-  useEffect(() => {
-    if (user) return;
-    const handleFocus = () => {
-      const sandbox = loadSandboxFromStorage();
-      setProjects(sandbox.projects);
-      setTransactions(sandbox.transactions);
-      setSmsConfirmations(sandbox.smsConfirmations);
-      setWebhookLogs(sandbox.webhookLogs);
-      setReceipts(sandbox.receipts);
-    };
-    window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
-  }, [user]);
+  }, [user, token, authFetch]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) || projects[0] || null,
     [projects, activeProjectId]
   );
 
-  const persistSandbox = useCallback(
-    (next: {
-      projects?: MerchantProject[];
-      transactions?: TransactionRecord[];
-      smsConfirmations?: SmsConfirmationRecord[];
-      webhookLogs?: WebhookLogRecord[];
-      receipts?: ReceiptRecord[];
-    }) => {
-      if (user) return;
-      saveSandboxToStorage({
-        projects: next.projects ?? projects,
-        transactions: next.transactions ?? transactions,
-        smsConfirmations: next.smsConfirmations ?? smsConfirmations,
-        webhookLogs: next.webhookLogs ?? webhookLogs,
-        receipts: next.receipts ?? receipts,
+  const callWorkspaceAction = useCallback(
+    async <T,>(payload: Record<string, unknown>): Promise<T> => {
+      const res = await authFetch('/api/workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       });
+      const data = (await res.json()) as T & { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Operation failed.');
+      }
+      return data;
     },
-    [user, projects, transactions, smsConfirmations, webhookLogs, receipts]
+    [authFetch]
   );
 
   const handleCreateProject = async (input: {
@@ -240,94 +179,61 @@ export function GatewayConsole() {
     webhookUrl?: string;
     returnUrl?: string;
   }) => {
-    if (user) {
-      const { project, rawSecretKey } = await createFirestoreProject(
-        user.uid,
-        input
-      );
-      setProjects((prev) => [project, ...prev]);
-      setActiveProjectId(project.id);
-      setRevealedSecret({ projectId: project.id, secretKey: rawSecretKey });
-      setActiveTab('projects');
-      return;
-    }
-
-    const { id, slug } = generateProjectId(input.name);
-    const bundle = await generateProjectKeys(input.environment);
-    const nowIso = new Date().toISOString();
-    const project: MerchantProject = {
-      id,
-      ownerId: 'sandbox_merchant',
-      name: input.name,
-      slug,
-      environment: input.environment,
-      telebirrNumber: input.telebirrNumber.replace(/[\s-]/g, ''),
-      telebirrAccountName: input.telebirrAccountName,
-      webhookUrl: input.webhookUrl,
-      returnUrl: input.returnUrl,
-      publicKey: bundle.publicKey,
-      secretKeyPrefix: bundle.secretKeyPrefix,
-      secretKeyHash: bundle.secretKeyHash,
-      androidPairingCode: bundle.androidPairingCode,
-      status: 'active',
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-
-    const nextProjects = [project, ...projects];
-    setProjects(nextProjects);
-    setActiveProjectId(project.id);
-    setRevealedSecret({ projectId: project.id, secretKey: bundle.secretKey });
-    persistSandbox({ projects: nextProjects });
+    const res = await callWorkspaceAction<{
+      project: MerchantProject;
+      rawSecretKey: string;
+    }>({
+      action: 'create_project',
+      ...input,
+    });
+    setProjects((prev) => [res.project, ...prev]);
+    setActiveProjectId(res.project.id);
+    setRevealedSecret({
+      projectId: res.project.id,
+      secretKey: res.rawSecretKey,
+    });
     setActiveTab('projects');
   };
 
   const handleRotateKeys = async (project: MerchantProject) => {
-    if (user) {
-      const { updated, rawSecretKey } = await rotateFirestoreProjectKeys(project);
-      setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      setRevealedSecret({ projectId: updated.id, secretKey: rawSecretKey });
-      return;
-    }
-
-    const bundle = await generateProjectKeys(project.environment);
-    const updated: MerchantProject = {
-      ...project,
-      publicKey: bundle.publicKey,
-      secretKeyPrefix: bundle.secretKeyPrefix,
-      secretKeyHash: bundle.secretKeyHash,
-      androidPairingCode: bundle.androidPairingCode,
-      updatedAt: new Date().toISOString(),
-    };
-    const nextProjects = projects.map((p) => (p.id === updated.id ? updated : p));
-    setProjects(nextProjects);
-    setRevealedSecret({ projectId: updated.id, secretKey: bundle.secretKey });
-    persistSandbox({ projects: nextProjects });
+    const res = await callWorkspaceAction<{
+      updated: MerchantProject;
+      rawSecretKey: string;
+    }>({
+      action: 'rotate_keys',
+      projectId: project.id,
+    });
+    setProjects((prev) =>
+      prev.map((p) => (p.id === res.updated.id ? res.updated : p))
+    );
+    setRevealedSecret({
+      projectId: res.updated.id,
+      secretKey: res.rawSecretKey,
+    });
   };
 
   const handleToggleProjectStatus = async (project: MerchantProject) => {
-    const nextStatus: 'active' | 'paused' =
-      project.status === 'active' ? 'paused' : 'active';
-    if (user) {
-      await updateFirestoreProjectStatus(project.id, nextStatus);
-    }
-    const nextProjects: MerchantProject[] = projects.map((p) =>
-      p.id === project.id ? { ...p, status: nextStatus } : p
+    const nextStatus = project.status === 'active' ? 'paused' : 'active';
+    const res = await callWorkspaceAction<{ updated: MerchantProject }>({
+      action: 'toggle_project_status',
+      projectId: project.id,
+      status: nextStatus,
+    });
+    setProjects((prev) =>
+      prev.map((p) => (p.id === res.updated.id ? res.updated : p))
     );
-    setProjects(nextProjects);
-    persistSandbox({ projects: nextProjects });
   };
 
   const handleDeleteProject = async (projectId: string) => {
-    if (user) {
-      await deleteFirestoreProject(projectId);
-    }
+    await callWorkspaceAction<{ ok: boolean }>({
+      action: 'delete_project',
+      projectId,
+    });
     const nextProjects = projects.filter((p) => p.id !== projectId);
     setProjects(nextProjects);
     if (activeProjectId === projectId) {
       setActiveProjectId(nextProjects[0]?.id || '');
     }
-    persistSandbox({ projects: nextProjects });
   };
 
   const handleCreatePayment = async (input: {
@@ -337,73 +243,34 @@ export function GatewayConsole() {
     customerEmail?: string;
     description?: string;
   }) => {
-    const project = projects.find((p) => p.id === input.projectId);
-    if (!project) throw new Error('Selected project not found.');
-
-    if (user) {
-      const created = await createFirestorePaymentSession(user.uid, project, input);
-      setTransactions((prev) => [created, ...prev]);
-      setSelectedTx(created);
-      setActiveTab('transactions');
-      return;
-    }
-
-    const txRef = generateTxRef(project.slug);
-    const nowIso = new Date().toISOString();
-    const roundedAmount = Math.round(input.amount * 100) / 100;
-
-    let checkoutToken: string | undefined;
-    try {
-      const regRes = await fetch(`/api/v1/checkout/${encodeURIComponent(txRef)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectId: project.id,
-          projectName: project.name,
-          environment: project.environment,
-          amount: roundedAmount,
-          merchantTelebirrNumber: project.telebirrNumber,
-          merchantTelebirrName: project.telebirrAccountName,
-          description: input.description,
-          returnUrl: project.returnUrl,
-        }),
-      });
-      if (regRes.ok) {
-        const regJson = (await regRes.json()) as { checkoutToken?: string };
-        if (typeof regJson.checkoutToken === 'string') {
-          checkoutToken = regJson.checkoutToken;
-        }
-      }
-    } catch {
-      // Fallback to local-only sandbox if server unreachable
-    }
-
-    const created: TransactionRecord = {
-      txRef,
-      ownerId: 'sandbox_merchant',
-      projectId: project.id,
-      projectName: project.name,
-      environment: project.environment,
-      amount: roundedAmount,
-      currency: 'ETB',
-      telebirrPayToNumber: project.telebirrNumber,
-      telebirrPayToName: project.telebirrAccountName,
-      customerName: input.customerName,
-      customerEmail: input.customerEmail,
-      description: input.description,
-      status: 'awaiting_payment',
-      webhookStatus: 'none',
-      returnUrl: project.returnUrl,
-      checkoutToken,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    const nextTxs = [created, ...transactions];
-    setTransactions(nextTxs);
-    persistSandbox({ transactions: nextTxs });
-    setSelectedTx(created);
+    const res = await callWorkspaceAction<{ transaction: TransactionRecord }>({
+      action: 'create_payment',
+      ...input,
+      returnUrl: settings?.defaultReturnUrl,
+    });
+    setTransactions((prev) => [res.transaction, ...prev]);
+    setSelectedTx(res.transaction);
     setActiveTab('transactions');
   };
+
+  const handleWorkspaceReset = useCallback(() => {
+    setProjects([]);
+    setTransactions([]);
+    setSmsConfirmations([]);
+    setWebhookLogs([]);
+    setReceipts([]);
+    setActiveProjectId('');
+    setSelectedTx(null);
+    setActiveReceipt(null);
+    setVerifierPrefillTx(null);
+    setRevealedSecret(null);
+    setWorkspaceNotice(null);
+    try {
+      window.localStorage.removeItem('birrgate_processed_android_sms_v2');
+    } catch {
+      // ignore storage error
+    }
+  }, []);
 
   const handleOpenReceiptForTx = useCallback(
     async (tx: TransactionRecord) => {
@@ -414,40 +281,24 @@ export function GatewayConsole() {
         return;
       }
 
-      const role = resolveMerchantActorRole(user?.uid, tx.ownerId);
       const existing = receipts.find((r) => r.txRef === tx.txRef);
       if (existing) {
-        if (!canAccessReceipt(existing, role, user?.uid)) {
-          setWorkspaceNotice('Unauthorized: You do not have permission to view this receipt.');
-          return;
-        }
         setActiveReceipt(existing);
         return;
       }
 
-      if (role === 'unauthorized') {
-        setWorkspaceNotice('Unauthorized: You do not have permission to issue this receipt.');
-        return;
-      }
-
-      if (user) {
-        const ensured = await ensureFirestoreReceiptForPaidTransaction(user.uid, tx);
-        setReceipts((prev) =>
-          prev.some((r) => r.txRef === ensured.txRef) ? prev : [ensured, ...prev]
-        );
-        setActiveReceipt(ensured);
-        return;
-      }
-
-      const outcome = ensureUniqueReceiptForTransaction(tx, receipts, {
-        verifiedByDeviceId: 'sandbox-verifier',
-        verificationSource: 'sandbox_simulator',
+      const res = await callWorkspaceAction<{ receipt: ReceiptRecord }>({
+        action: 'ensure_receipt',
+        txRef: tx.txRef,
       });
-      setReceipts(outcome.receipts);
-      persistSandbox({ receipts: outcome.receipts });
-      setActiveReceipt(outcome.receipt);
+      setReceipts((prev) =>
+        prev.some((r) => r.txRef === res.receipt.txRef)
+          ? prev
+          : [res.receipt, ...prev]
+      );
+      setActiveReceipt(res.receipt);
     },
-    [user, receipts, persistSandbox]
+    [receipts, callWorkspaceAction]
   );
 
   const handleConfirmSms = async (input: {
@@ -459,164 +310,60 @@ export function GatewayConsole() {
     matchStatus: string;
     receipt?: ReceiptRecord;
   }> => {
-    if (user) {
-      const res = await processFirestoreSmsConfirmation(
-        user.uid,
-        input.project,
-        transactions,
-        input.smsText,
-        input.deviceId
-      );
-      setSmsConfirmations((prev) => [res.confirmation, ...prev]);
-      if (res.updatedTransaction) {
-        setTransactions((prev) =>
-          prev.map((t) =>
-            t.txRef === res.updatedTransaction!.txRef ? res.updatedTransaction! : t
-          )
-        );
-      }
-      if (res.webhookLog) {
-        setWebhookLogs((prev) => [res.webhookLog!, ...prev]);
-      }
-      if (res.receipt) {
-        setReceipts((prev) =>
-          prev.some((r) => r.txRef === res.receipt!.txRef)
-            ? prev
-            : [res.receipt!, ...prev]
-        );
-        setActiveReceipt(res.receipt);
-      }
-      return {
-        matchReason: res.matchReason,
-        matchStatus: res.confirmation.matchStatus,
-        receipt: res.receipt,
-      };
-    }
-
-    // Sandbox SMS matching
-    const parsed = parseTelebirrSms(input.smsText);
-    const projectTxs = transactions.filter((t) => t.projectId === input.project.id);
-    const match = matchPaymentWithSms(parsed, projectTxs);
-    const nowIso = new Date().toISOString();
-    const confId = `sms_${Date.now().toString(36)}`;
-
-    const confirmation: SmsConfirmationRecord = {
-      id: confId,
-      ownerId: 'sandbox_merchant',
+    const res = await callWorkspaceAction<{
+      confirmation: SmsConfirmationRecord;
+      updatedTransaction?: TransactionRecord;
+      webhookLog?: WebhookLogRecord;
+      receipt?: ReceiptRecord;
+      matchReason: string;
+    }>({
+      action: 'confirm_sms',
       projectId: input.project.id,
-      txRef: match.matchedTxRef,
-      rawSmsText: input.smsText.trim(),
-      senderAddress: 'telebirr',
-      parsedAmount: parsed.amount ?? undefined,
-      parsedRefNumber: parsed.referenceNumber ?? undefined,
-      parsedSenderName: parsed.senderName ?? undefined,
-      matchStatus: match.matchStatus,
+      smsText: input.smsText,
       deviceId: input.deviceId,
-      createdAt: nowIso,
-    };
-
-    let nextTxs = transactions;
-    let nextLogs = webhookLogs;
-    let nextReceipts = receipts;
-    let generatedReceipt: ReceiptRecord | undefined;
-
-    if (
-      match.matchedTxRef &&
-      (match.matchStatus === 'matched' || match.matchStatus === 'amount_mismatch')
-    ) {
-      const nextStatus: TransactionStatus =
-        match.matchStatus === 'matched' ? 'paid' : 'amount_mismatch';
-      const targetTx = transactions.find((t) => t.txRef === match.matchedTxRef);
-
-      if (targetTx && !['paid', 'failed', 'expired'].includes(targetTx.status)) {
-        const updatedTx: TransactionRecord = {
-          ...targetTx,
-          telebirrRefNumber: parsed.referenceNumber ?? targetTx.telebirrRefNumber,
-          parsedSmsAmount: parsed.amount ?? undefined,
-          status: nextStatus,
-          webhookStatus: input.project.webhookUrl ? 'delivered' : 'none',
-          confirmedAt: nowIso,
-          updatedAt: nowIso,
-        };
-        nextTxs = transactions.map((t) =>
-          t.txRef === targetTx.txRef ? updatedTx : t
-        );
-
-        if (nextStatus === 'paid') {
-          const outcome = ensureUniqueReceiptForTransaction(updatedTx, receipts, {
-            verifiedByDeviceId: input.deviceId,
-            smsConfirmationId: confId,
-            verificationSource: 'sandbox_simulator',
-            verifiedAt: nowIso,
-            createdAt: nowIso,
-          });
-          nextReceipts = outcome.receipts;
-          generatedReceipt = outcome.receipt;
-        }
-
-        if (input.project.webhookUrl) {
-          const event =
-            nextStatus === 'paid' ? 'charge.success' : 'charge.mismatch';
-          const log: WebhookLogRecord = {
-            id: `wh_${Date.now().toString(36)}`,
-            ownerId: 'sandbox_merchant',
-            projectId: input.project.id,
-            txRef: targetTx.txRef,
-            event,
-            targetUrl: input.project.webhookUrl,
-            httpStatus: 200,
-            payloadSummary: JSON.stringify({
-              event,
-              tx_ref: targetTx.txRef,
-              amount: targetTx.amount,
-              paid_amount: parsed.amount,
-              telebirr_ref: parsed.referenceNumber,
-            }),
-            createdAt: nowIso,
-          };
-          nextLogs = [log, ...webhookLogs];
-        }
-      }
-    }
-
-    const nextConfs = [confirmation, ...smsConfirmations];
-    setSmsConfirmations(nextConfs);
-    setTransactions(nextTxs);
-    setWebhookLogs(nextLogs);
-    setReceipts(nextReceipts);
-    persistSandbox({
-      smsConfirmations: nextConfs,
-      transactions: nextTxs,
-      webhookLogs: nextLogs,
-      receipts: nextReceipts,
+      verificationSource: 'android_sms',
     });
 
-    if (generatedReceipt) {
-      setActiveReceipt(generatedReceipt);
+    setSmsConfirmations((prev) => [res.confirmation, ...prev]);
+    if (res.updatedTransaction) {
+      setTransactions((prev) =>
+        prev.map((t) =>
+          t.txRef === res.updatedTransaction!.txRef ? res.updatedTransaction! : t
+        )
+      );
+    }
+    if (res.webhookLog) {
+      setWebhookLogs((prev) => [res.webhookLog!, ...prev]);
+    }
+    if (res.receipt) {
+      setReceipts((prev) =>
+        prev.some((r) => r.txRef === res.receipt!.txRef)
+          ? prev
+          : [res.receipt!, ...prev]
+      );
+      setActiveReceipt(res.receipt);
     }
 
     return {
-      matchReason: match.reason,
-      matchStatus: match.matchStatus,
-      receipt: generatedReceipt,
+      matchReason: res.matchReason,
+      matchStatus: res.confirmation.matchStatus,
+      receipt: res.receipt,
     };
   };
 
   const projectsRef = useRef(projects);
-  const transactionsRef = useRef(transactions);
-  const userRef = useRef(user);
   const confirmSmsRef = useRef(handleConfirmSms);
+  const loadWorkspaceRef = useRef(loadWorkspace);
   useEffect(() => {
     projectsRef.current = projects;
-    transactionsRef.current = transactions;
-    userRef.current = user;
     confirmSmsRef.current = handleConfirmSms;
+    loadWorkspaceRef.current = loadWorkspace;
   });
 
   useEffect(() => {
-    if (loadingWorkspace || projects.length === 0) return;
+    if (!user || loadingWorkspace) return;
 
-    const processedKey = 'birrgate_processed_android_sms_v1';
+    const processedKey = 'birrgate_processed_android_sms_v2';
     const loadProcessed = (): Set<string> => {
       try {
         const raw = window.localStorage.getItem(processedKey);
@@ -643,10 +390,12 @@ export function GatewayConsole() {
       }
     };
 
-    const pollIncomingSms = async () => {
+    const pollUpdates = async () => {
       if (document.visibilityState === 'hidden') return;
       const processed = loadProcessed();
-      const activeProjects = projectsRef.current.filter((p) => p.status === 'active');
+      const activeProjects = projectsRef.current.filter(
+        (p) => p.status === 'active'
+      );
 
       for (const proj of activeProjects) {
         try {
@@ -661,8 +410,8 @@ export function GatewayConsole() {
               deviceId: string;
             }>;
           };
-          const receipts = data.receipts ?? [];
-          for (const rcpt of receipts) {
+          const incomingReceipts = data.receipts ?? [];
+          for (const rcpt of incomingReceipts) {
             if (processed.has(rcpt.id)) continue;
             processed.add(rcpt.id);
             saveProcessed(processed);
@@ -680,117 +429,36 @@ export function GatewayConsole() {
         }
       }
 
-      // Sync sandbox checkout sessions with server so links shared to phones stay live & customer Ref submissions show up
-      if (!userRef.current) {
-        const pendingTxs = transactionsRef.current.filter(
-          (t) =>
-            t.status === 'awaiting_payment' ||
-            t.status === 'submitted_for_confirmation'
-        );
-        for (const tx of pendingTxs) {
-          try {
-            const getRes = await fetch(
-              `/api/v1/checkout/${encodeURIComponent(tx.txRef)}`
-            );
-            if (!getRes.ok) continue;
-            const getData = (await getRes.json()) as {
-              found?: boolean;
-              session?: {
-                status?: TransactionStatus;
-                telebirrRefNumber?: string;
-                submittedAt?: string;
-                updatedAt?: string;
-              } | null;
-            };
-
-            if (!getData.found && tx.status === 'awaiting_payment') {
-              const regRes = await fetch(
-                `/api/v1/checkout/${encodeURIComponent(tx.txRef)}`,
-                {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    projectId: tx.projectId,
-                    projectName: tx.projectName,
-                    environment: tx.environment,
-                    amount: tx.amount,
-                    merchantTelebirrNumber: tx.telebirrPayToNumber,
-                    merchantTelebirrName: tx.telebirrPayToName,
-                    description: tx.description,
-                    returnUrl: tx.returnUrl,
-                  }),
-                }
-              );
-              if (regRes.ok) {
-                const regJson = (await regRes.json()) as {
-                  checkoutToken?: string;
-                };
-                if (
-                  typeof regJson.checkoutToken === 'string' &&
-                  regJson.checkoutToken !== tx.checkoutToken
-                ) {
-                  const latestSandbox = loadSandboxFromStorage();
-                  const updatedTxs = latestSandbox.transactions.map((item) =>
-                    item.txRef === tx.txRef
-                      ? { ...item, checkoutToken: regJson.checkoutToken }
-                      : item
-                  );
-                  setTransactions(updatedTxs);
-                  saveSandboxToStorage({
-                    ...latestSandbox,
-                    transactions: updatedTxs,
-                  });
-                }
-              }
-              continue;
-            }
-
-            if (
-              getData.session &&
-              ((getData.session.telebirrRefNumber &&
-                getData.session.telebirrRefNumber !== tx.telebirrRefNumber) ||
-                (getData.session.status &&
-                  getData.session.status !== tx.status))
-            ) {
-              const latestSandbox = loadSandboxFromStorage();
-              const updatedTxs = latestSandbox.transactions.map((item) =>
-                item.txRef === tx.txRef
-                  ? {
-                      ...item,
-                      telebirrRefNumber:
-                        getData.session?.telebirrRefNumber ||
-                        item.telebirrRefNumber,
-                      status:
-                        getData.session?.status || item.status,
-                      submittedAt:
-                        getData.session?.submittedAt || item.submittedAt,
-                      updatedAt:
-                        getData.session?.updatedAt || item.updatedAt,
-                    }
-                  : item
-              );
-              setTransactions(updatedTxs);
-              saveSandboxToStorage({
-                ...latestSandbox,
-                transactions: updatedTxs,
-              });
-            }
-          } catch {
-            // ignore transient poll errors
-          }
-        }
+      try {
+        await loadWorkspaceRef.current();
+      } catch {
+        // ignore transient refresh errors
       }
     };
 
-    void pollIncomingSms();
     const timer = window.setInterval(() => {
-      void pollIncomingSms();
+      void pollUpdates();
     }, 6000);
 
     return () => {
       window.clearInterval(timer);
     };
-  }, [loadingWorkspace, projects.length]);
+  }, [user, loadingWorkspace]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [mobileMenuOpen]);
+
+  if (!user) {
+    return null;
+  }
 
   const navItems: {
     id: ConsoleTab;
@@ -802,19 +470,22 @@ export function GatewayConsole() {
     { id: 'transactions', label: 'Transactions', icon: ArrowLeftRight },
     { id: 'android', label: 'Android Verifier', icon: Smartphone },
     { id: 'docs', label: 'API Docs', icon: BookOpen },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ];
+
+  const orgDisplayName = settings?.organizationName || user.organization;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 lg:gap-6 min-w-0">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 xl:gap-8">
+          <div className="flex items-center gap-3 sm:gap-5 xl:gap-7 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100"
+              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -824,32 +495,26 @@ export function GatewayConsole() {
               onClick={() => setActiveTab('overview')}
               className="flex items-center gap-2.5 text-left shrink-0"
             >
-              <div className="w-9 h-9 rounded-lg overflow-hidden border border-slate-200 bg-white p-1 shrink-0">
+              <div className="w-8 h-8 rounded-lg overflow-hidden border border-slate-200 bg-white p-1 shrink-0">
                 <Image
                   src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
                   alt="BirrGate"
-                  width={36}
-                  height={36}
+                  width={32}
+                  height={32}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain"
                 />
               </div>
-              <div className="hidden sm:block">
-                <p className="text-sm font-bold tracking-tight text-slate-900 leading-none">
-                  BirrGate
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5 leading-none">
-                  Telebirr Gateway
-                </p>
-              </div>
+              <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
+                BirrGate
+              </span>
             </button>
 
             <nav
               aria-label="Primary navigation"
-              className="hidden lg:flex items-center gap-1"
+              className="hidden lg:flex items-center h-16 gap-4 xl:gap-6 min-w-0 overflow-x-auto"
             >
               {navItems.map((item) => {
-                const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
                   <button
@@ -857,13 +522,12 @@ export function GatewayConsole() {
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => setActiveTab(item.id)}
-                    className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    className={`h-full inline-flex items-center border-b-2 text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                       isActive
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        ? 'border-emerald-700 text-emerald-800'
+                        : 'border-transparent text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
                     <span>{item.label}</span>
                   </button>
                 );
@@ -872,50 +536,25 @@ export function GatewayConsole() {
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            {projects.length > 0 && (
-              <select
-                id="topnav-project-select"
-                aria-label="Active Project"
-                value={activeProject?.id || ''}
-                onChange={(e) => setActiveProjectId(e.target.value)}
-                className="hidden md:block max-w-[200px] px-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.environment})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {user ? (
-              <div className="hidden sm:flex items-center gap-2">
-                <span
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 max-w-[140px] truncate"
-                  title={user.email || ''}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{user.displayName || user.email}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void logOut()}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  Sign out
-                </button>
-              </div>
-            ) : (
+            <div className="hidden sm:flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => void signInWithGoogle()}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                onClick={() => setActiveTab('settings')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 hover:text-emerald-950 max-w-[120px] truncate"
+                title={`${user.name} (${user.username})`}
               >
-                <LogIn className="w-3.5 h-3.5" />
-                Sign in
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{user.username}</span>
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign out</span>
+              </button>
+            </div>
 
             {projects.length > 0 ? (
               <button
@@ -938,6 +577,61 @@ export function GatewayConsole() {
         </div>
       </header>
 
+      {/* Workspace & Active Project Context Sub-Bar */}
+      {!loadingWorkspace && (
+        <div className="bg-white/80 border-b border-slate-200">
+          <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-slate-600 min-w-0">
+              <span className="font-medium text-slate-900 truncate max-w-[220px]">
+                {orgDisplayName}
+              </span>
+              {activeProject && (
+                <>
+                  <span aria-hidden="true" className="text-slate-300">
+                    /
+                  </span>
+                  <span className="text-slate-500 whitespace-nowrap">
+                    {activeProject.environment === 'live'
+                      ? 'Live Production'
+                      : 'Test Sandbox'}
+                  </span>
+                  <span aria-hidden="true" className="text-slate-300 hidden sm:inline">
+                    ·
+                  </span>
+                  <span className="hidden sm:inline font-mono text-slate-600 whitespace-nowrap">
+                    Telebirr {activeProject.telebirrNumber}
+                  </span>
+                </>
+              )}
+            </div>
+
+            {projects.length > 0 && (
+              <div className="flex items-center gap-2 shrink-0">
+                <label
+                  htmlFor="topnav-project-select"
+                  className="text-slate-500 whitespace-nowrap"
+                >
+                  Active Project
+                </label>
+                <select
+                  id="topnav-project-select"
+                  aria-label="Active Project"
+                  value={activeProject?.id || ''}
+                  onChange={(e) => setActiveProjectId(e.target.value)}
+                  className="max-w-[220px] px-2.5 py-1 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.environment})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
@@ -945,7 +639,7 @@ export function GatewayConsole() {
             className="fixed inset-0 bg-slate-900/40"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 w-72 max-w-full bg-white h-full border-r border-slate-200 p-5 flex flex-col justify-between">
+          <div className="relative z-10 w-72 max-w-full bg-white h-full border-r border-slate-200 p-5 flex flex-col justify-between overflow-y-auto">
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
@@ -1021,40 +715,27 @@ export function GatewayConsole() {
             </div>
 
             <div className="pt-4 border-t border-slate-200 space-y-2">
-              {user ? (
-                <button
-                  type="button"
-                  onClick={() => void logOut()}
-                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  Sign out ({user.email})
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void signInWithGoogle()}
-                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-slate-900 rounded-lg"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  Sign in with Google
-                </button>
-              )}
-              {authError && (
-                <p className="text-[11px] text-rose-700">{authError}</p>
-              )}
+              <div className="text-xs text-slate-600">
+                <p className="font-semibold text-slate-900">{user.name}</p>
+                <p className="text-[11px] text-slate-500">
+                  {user.username} · {orgDisplayName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign out
+              </button>
             </div>
           </div>
         </div>
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 px-4 sm:px-6 lg:px-8 py-8 max-w-[1280px] w-full mx-auto">
-        {authError && (
-          <div className="mb-6 p-3.5 text-xs font-medium text-rose-800 bg-rose-50 border border-rose-200 rounded-lg">
-            {authError}
-          </div>
-        )}
+      <main className="flex-1 px-4 sm:px-6 lg:px-8 py-8 max-w-[1320px] w-full mx-auto">
         {workspaceNotice && (
           <div className="mb-6 p-3.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between gap-4">
             <span>{workspaceNotice}</span>
@@ -1068,103 +749,112 @@ export function GatewayConsole() {
           </div>
         )}
 
-          {loadingWorkspace ? (
-            <BrandLoadingScreen />
-          ) : (
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {activeTab === 'overview' && (
-                <OverviewView
-                  projects={projects}
-                  activeProject={activeProject}
-                  transactions={transactions}
-                  receipts={receipts}
-                  onOpenNewPayment={() =>
-                    projects.length > 0
-                      ? setNewPaymentOpen(true)
-                      : setNewProjectOpen(true)
-                  }
-                  onOpenNewProject={() => setNewProjectOpen(true)}
-                  onNavigateTab={setActiveTab}
-                  onSelectTransaction={(tx) => {
-                    setSelectedTx(tx);
-                    setActiveTab('transactions');
-                  }}
-                  onOpenReceipt={(tx) => void handleOpenReceiptForTx(tx)}
-                />
-              )}
+        {loadingWorkspace ? (
+          <BrandLoadingScreen />
+        ) : (
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {activeTab === 'overview' && (
+              <OverviewView
+                projects={projects}
+                activeProject={activeProject}
+                transactions={transactions}
+                receipts={receipts}
+                onOpenNewPayment={() =>
+                  projects.length > 0
+                    ? setNewPaymentOpen(true)
+                    : setNewProjectOpen(true)
+                }
+                onOpenNewProject={() => setNewProjectOpen(true)}
+                onNavigateTab={setActiveTab}
+                onSelectTransaction={(tx) => {
+                  setSelectedTx(tx);
+                  setActiveTab('transactions');
+                }}
+                onOpenReceipt={(tx) => void handleOpenReceiptForTx(tx)}
+              />
+            )}
 
-              {activeTab === 'projects' && (
-                <ProjectsView
-                  projects={projects}
-                  activeProjectId={activeProject?.id || ''}
-                  revealedSecret={revealedSecret}
-                  onDismissRevealedSecret={() => setRevealedSecret(null)}
-                  onSelectProject={(id) => setActiveProjectId(id)}
-                  onOpenNewProject={() => setNewProjectOpen(true)}
-                  onRotateKeys={handleRotateKeys}
-                  onToggleStatus={handleToggleProjectStatus}
-                  onDeleteProject={handleDeleteProject}
-                />
-              )}
+            {activeTab === 'projects' && (
+              <ProjectsView
+                projects={projects}
+                activeProjectId={activeProject?.id || ''}
+                revealedSecret={revealedSecret}
+                onDismissRevealedSecret={() => setRevealedSecret(null)}
+                onSelectProject={(id) => setActiveProjectId(id)}
+                onOpenNewProject={() => setNewProjectOpen(true)}
+                onRotateKeys={handleRotateKeys}
+                onToggleStatus={handleToggleProjectStatus}
+                onDeleteProject={handleDeleteProject}
+              />
+            )}
 
-              {activeTab === 'transactions' && (
-                <TransactionsView
-                  projects={projects}
-                  transactions={transactions}
-                  receipts={receipts}
-                  selectedTx={selectedTx}
-                  onSelectTx={setSelectedTx}
-                  onOpenNewPayment={() =>
-                    projects.length > 0
-                      ? setNewPaymentOpen(true)
-                      : setNewProjectOpen(true)
-                  }
-                  onSendToAndroidVerifier={(tx) => {
-                    setVerifierPrefillTx(tx);
-                    setActiveTab('android');
-                  }}
-                  onOpenReceipt={(tx) => void handleOpenReceiptForTx(tx)}
-                />
-              )}
+            {activeTab === 'transactions' && (
+              <TransactionsView
+                projects={projects}
+                transactions={transactions}
+                receipts={receipts}
+                selectedTx={selectedTx}
+                onSelectTx={setSelectedTx}
+                onOpenNewPayment={() =>
+                  projects.length > 0
+                    ? setNewPaymentOpen(true)
+                    : setNewProjectOpen(true)
+                }
+                onSendToAndroidVerifier={(tx) => {
+                  setVerifierPrefillTx(tx);
+                  setActiveTab('android');
+                }}
+                onOpenReceipt={(tx) => void handleOpenReceiptForTx(tx)}
+              />
+            )}
 
-              {activeTab === 'android' && (
-                <AndroidVerifierView
-                  projects={projects}
-                  activeProject={activeProject}
-                  transactions={transactions}
-                  smsConfirmations={smsConfirmations}
-                  webhookLogs={webhookLogs}
-                  prefillTx={verifierPrefillTx}
-                  onConfirmSms={handleConfirmSms}
-                  onViewReceipt={(receipt) => setActiveReceipt(receipt)}
-                />
-              )}
+            {activeTab === 'android' && (
+              <AndroidVerifierView
+                key={verifierPrefillTx?.txRef || 'default'}
+                projects={projects}
+                activeProject={activeProject}
+                transactions={transactions}
+                smsConfirmations={smsConfirmations}
+                webhookLogs={webhookLogs}
+                prefillTx={verifierPrefillTx}
+                onConfirmSms={handleConfirmSms}
+                onViewReceipt={(receipt) => setActiveReceipt(receipt)}
+              />
+            )}
 
-              {activeTab === 'docs' && (
-                <ApiDocsView activeProject={activeProject} />
-              )}
-            </motion.div>
-          )}
-        </main>
+            {activeTab === 'docs' && (
+              <ApiDocsView activeProject={activeProject} />
+            )}
 
-      <CreateProjectModal
-        open={newProjectOpen}
-        onClose={() => setNewProjectOpen(false)}
-        onCreate={handleCreateProject}
-      />
+            {activeTab === 'settings' && (
+              <SettingsView onWorkspaceReset={handleWorkspaceReset} />
+            )}
+          </motion.div>
+        )}
+      </main>
 
-      <CreatePaymentModal
-        open={newPaymentOpen}
-        projects={projects}
-        activeProjectId={activeProject?.id || ''}
-        onClose={() => setNewPaymentOpen(false)}
-        onCreate={handleCreatePayment}
-      />
+      {newProjectOpen && (
+        <CreateProjectModal
+          open={newProjectOpen}
+          onClose={() => setNewProjectOpen(false)}
+          onCreate={handleCreateProject}
+        />
+      )}
+
+      {newPaymentOpen && (
+        <CreatePaymentModal
+          open={newPaymentOpen}
+          projects={projects}
+          activeProjectId={activeProject?.id || ''}
+          onClose={() => setNewPaymentOpen(false)}
+          onCreate={handleCreatePayment}
+        />
+      )}
 
       <AnimatedReceiptModal
         receipt={activeReceipt}

@@ -282,7 +282,7 @@ val request = Request.Builder()
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <span className="text-xs text-slate-500">
               Pairing code: <code className="font-mono text-slate-700">{targetProject?.androidPairingCode || '—'}</code>
             </span>
@@ -325,13 +325,13 @@ val request = Request.Builder()
                   {liveParsed.referenceNumber || '—'}
                 </dd>
               </div>
-              <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                <dt className="text-slate-500">Sender Name</dt>
-                <dd className="text-slate-900">{liveParsed.senderName || '—'}</dd>
+              <div className="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+                <dt className="text-slate-500 shrink-0">Sender Name</dt>
+                <dd className="text-slate-900 text-right truncate">{liveParsed.senderName || '—'}</dd>
               </div>
-              <div className="flex items-center justify-between py-2">
-                <dt className="text-slate-500">Sender Phone</dt>
-                <dd className="font-mono text-slate-900">{liveParsed.senderPhone || '—'}</dd>
+              <div className="flex items-center justify-between gap-4 py-2">
+                <dt className="text-slate-500 shrink-0">Sender Phone</dt>
+                <dd className="font-mono text-slate-900 text-right">{liveParsed.senderPhone || '—'}</dd>
               </div>
             </dl>
           </div>
@@ -346,7 +346,7 @@ val request = Request.Builder()
 
       {/* Android Kotlin Integration Contract */}
       <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               Android Confirmation App Integration Contract

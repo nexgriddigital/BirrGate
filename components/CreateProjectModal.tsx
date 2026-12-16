@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { isValidEthiopianPhone } from '@/lib/api-keys';
 import type { GatewayEnvironment } from '@/lib/types';
@@ -31,6 +31,17 @@ export function CreateProjectModal({
   const [returnUrl, setReturnUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -76,12 +87,15 @@ export function CreateProjectModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-project-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-lg bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="w-full max-w-lg my-auto bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
           <div>
             <h2 id="create-project-title" className="text-base font-semibold text-slate-900">
@@ -130,7 +144,7 @@ export function CreateProjectModal({
             <span className="block text-xs font-medium text-slate-700 mb-1.5">
               Key Environment
             </span>
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
               <button
                 type="button"
                 onClick={() => setEnvironment('test')}

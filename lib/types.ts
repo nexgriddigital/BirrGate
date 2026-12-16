@@ -140,3 +140,31 @@ export interface ReceiptRecord {
   createdAt: string;
 }
 
+export type UserRole = 'master' | 'admin' | 'operator';
+
+export type UserStatus = 'active' | 'disabled';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  name: string;
+  organization: string;
+  role: UserRole;
+  status: UserStatus;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface GatewayOrganizationSettings {
+  organizationName: string;
+  defaultSettlementCurrency: 'ETB';
+  defaultReturnUrl?: string;
+  defaultWebhookUrl?: string;
+  autoIssueReceiptOnSmsMatch: boolean;
+  strictAmountMatch: boolean;
+  allowPublicSignup: false;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+

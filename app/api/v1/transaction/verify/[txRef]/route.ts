@@ -5,6 +5,7 @@ import {
   getMemoryStore,
   isValidTxRefParam,
 } from '@/lib/server-gateway';
+import { loadWorkspaceState } from '@/lib/workspace-server';
 
 export async function GET(
   req: NextRequest,
@@ -29,6 +30,7 @@ export async function GET(
     );
   }
 
+  loadWorkspaceState();
   const store = getMemoryStore();
   const tx = store.transactions.get(txRef);
   const session = store.sessions.get(txRef);

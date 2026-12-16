@@ -91,7 +91,7 @@ export function ProjectsView({
               I saved it
             </button>
           </div>
-          <div className="flex items-center justify-between gap-3 bg-white border border-emerald-200 rounded-lg px-4 py-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-emerald-200 rounded-lg px-4 py-2.5">
             <code className="text-xs font-mono text-slate-900 break-all">
               {revealedSecret.secretKey}
             </code>
