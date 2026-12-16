@@ -1,14 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuthenticatedRequest, toPublicUser } from '@/lib/auth-server';
 import {
+  isMasterUser,
+  requireAuthenticatedRequest,
+  toPublicUser,
+} from '@/lib/auth-server';
+import {
+  approveWorkspaceProject,
   confirmWorkspaceSms,
   createWorkspacePayment,
   createWorkspaceProject,
   deleteWorkspaceProject,
   ensureWorkspaceReceipt,
   getWorkspaceSnapshotForUser,
+  rejectWorkspaceProject,
   rotateWorkspaceProjectKeys,
   toggleWorkspaceProjectStatus,
+  updateWorkspaceProjectWebhook,
 } from '@/lib/workspace-server';
 
 export async function GET(req: NextRequest) {
@@ -58,6 +65,34 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(res, { status: 201 });
       }
 
+      case 'approve_project': {
+        if (!isMasterUser(actor)) {
+          return NextResponse.json(
+            { error: 'Only the Master User (Amanueal_G) can approve projects.' },
+            { status: 403 }
+          );
+        }
+        const projectId =
+          typeof body.projectId === 'string' ? body.projectId : '';
+        const res = await approveWorkspaceProject(publicActor, projectId);
+        return NextResponse.json(res);
+      }
+
+      case 'reject_project': {
+        if (!isMasterUser(actor)) {
+          return NextResponse.json(
+            { error: 'Only the Master User (Amanueal_G) can reject projects.' },
+            { status: 403 }
+          );
+        }
+        const projectId =
+          typeof body.projectId === 'string' ? body.projectId : '';
+        const reason =
+          typeof body.reason === 'string' ? body.reason : undefined;
+        const updated = rejectWorkspaceProject(publicActor, projectId, reason);
+        return NextResponse.json({ updated });
+      }
+
       case 'rotate_keys': {
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
@@ -70,6 +105,17 @@ export async function POST(req: NextRequest) {
           typeof body.projectId === 'string' ? body.projectId : '';
         const status = body.status === 'paused' ? 'paused' : 'active';
         const updated = toggleWorkspaceProjectStatus(projectId, status);
+        return NextResponse.json({ updated });
+      }
+
+      case 'update_project_webhook': {
+        const projectId =
+          typeof body.projectId === 'string' ? body.projectId : '';
+        const updated = updateWorkspaceProjectWebhook(projectId, {
+          webhookUrl:
+            typeof body.webhookUrl === 'string' ? body.webhookUrl : undefined,
+          regenerateSecret: body.regenerateSecret === true,
+        });
         return NextResponse.json({ updated });
       }
 

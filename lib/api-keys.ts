@@ -18,12 +18,17 @@ export async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+export function generateWebhookSecret(): string {
+  return `BG-WHSEC-${randomHex(16)}`;
+}
+
 export interface GeneratedKeyBundle {
   publicKey: string;
   secretKey: string;
   secretKeyPrefix: string;
   secretKeyHash: string;
   androidPairingCode: string;
+  webhookSecret: string;
 }
 
 export async function generateProjectKeys(
@@ -35,6 +40,7 @@ export async function generateProjectKeys(
   const secretKeyPrefix = `${secretKey.slice(0, 18)}...${secretKey.slice(-4)}`;
   const secretKeyHash = await sha256Hex(secretKey);
   const androidPairingCode = `BG-ANDR-${randomHex(6).toUpperCase()}`;
+  const webhookSecret = generateWebhookSecret();
 
   return {
     publicKey,
@@ -42,6 +48,7 @@ export async function generateProjectKeys(
     secretKeyPrefix,
     secretKeyHash,
     androidPairingCode,
+    webhookSecret,
   };
 }
 

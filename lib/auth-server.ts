@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { NextRequest } from 'next/server';
+import { generateWebhookSecret } from './api-keys';
 import { extractBearerToken, isSafePublicHttpUrl } from './server-gateway';
 import type {
   AuthUser,
@@ -44,6 +45,13 @@ function getAuthStorePath(): string {
   return path.join(baseDir, 'birrgate-auth.json');
 }
 
+function getSessionSecretPath(): string {
+  const baseDir = process.env.BIRRGATE_DATA_DIR
+    ? path.resolve(process.env.BIRRGATE_DATA_DIR)
+    : path.resolve(process.cwd(), '.data');
+  return path.join(baseDir, '.session-secret');
+}
+
 function getSessionSecret(): string {
   const envSecret =
     process.env.AUTH_SESSION_SECRET || process.env.GATEWAY_SIGNING_SECRET;
@@ -51,7 +59,26 @@ function getSessionSecret(): string {
     return envSecret;
   }
   if (!globalThis.__birrgateAuthSecret) {
-    globalThis.__birrgateAuthSecret = crypto.randomBytes(32).toString('hex');
+    const secretPath = getSessionSecretPath();
+    try {
+      if (fs.existsSync(secretPath)) {
+        const stored = fs.readFileSync(secretPath, 'utf8').trim();
+        if (stored.length >= 32) {
+          globalThis.__birrgateAuthSecret = stored;
+          return stored;
+        }
+      }
+    } catch {
+      // ignore secret read error
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    globalThis.__birrgateAuthSecret = generated;
+    try {
+      fs.mkdirSync(path.dirname(secretPath), { recursive: true });
+      fs.writeFileSync(secretPath, generated, { encoding: 'utf8', mode: 0o600 });
+    } catch {
+      // keep memory secret if filesystem is read-only
+    }
   }
   return globalThis.__birrgateAuthSecret;
 }
@@ -97,6 +124,7 @@ function createInitialAuthState(): AuthStoreState {
     settings: {
       organizationName: MASTER_ORGANIZATION,
       defaultSettlementCurrency: 'ETB',
+      defaultWebhookSecret: generateWebhookSecret(),
       autoIssueReceiptOnSmsMatch: true,
       strictAmountMatch: true,
       allowPublicSignup: false,
@@ -122,6 +150,8 @@ function ensureMasterIntegrity(state: AuthStoreState): AuthStoreState {
     ...state.settings,
     organizationName: state.settings?.organizationName || MASTER_ORGANIZATION,
     defaultSettlementCurrency: 'ETB',
+    defaultWebhookSecret:
+      state.settings?.defaultWebhookSecret || generateWebhookSecret(),
     allowPublicSignup: false,
   };
   return state;
@@ -130,15 +160,39 @@ function ensureMasterIntegrity(state: AuthStoreState): AuthStoreState {
 function persistAuthState(state: AuthStoreState): void {
   const filePath = getAuthStorePath();
   const dir = path.dirname(filePath);
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const bakPath = `${filePath}.bak`;
+  const payload = JSON.stringify(state, null, 2);
   try {
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify(state, null, 2), {
-      encoding: 'utf8',
-      mode: 0o600,
-    });
+    fs.writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpPath, filePath);
+    fs.writeFileSync(bakPath, payload, { encoding: 'utf8', mode: 0o600 });
   } catch {
-    // Keep memory store active even if filesystem is read-only
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
   }
+}
+
+function tryReadAuthFile(filePath: string): AuthStoreState | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    if (!raw.trim()) return null;
+    const parsed = JSON.parse(raw) as Partial<AuthStoreState>;
+    if (parsed && Array.isArray(parsed.users) && parsed.settings) {
+      return ensureMasterIntegrity({
+        users: parsed.users,
+        settings: parsed.settings,
+      });
+    }
+  } catch {
+    // try fallback
+  }
+  return null;
 }
 
 function loadAuthState(): AuthStoreState {
@@ -147,21 +201,17 @@ function loadAuthState(): AuthStoreState {
   }
 
   const filePath = getAuthStorePath();
-  try {
-    if (fs.existsSync(filePath)) {
-      const raw = fs.readFileSync(filePath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<AuthStoreState>;
-      if (parsed && Array.isArray(parsed.users) && parsed.settings) {
-        const loaded = ensureMasterIntegrity({
-          users: parsed.users,
-          settings: parsed.settings,
-        });
-        globalThis.__birrgateAuthStore = loaded;
-        return loaded;
-      }
-    }
-  } catch {
-    // Fall back to fresh initial state
+  const fromPrimary = tryReadAuthFile(filePath);
+  if (fromPrimary) {
+    globalThis.__birrgateAuthStore = fromPrimary;
+    return fromPrimary;
+  }
+
+  const fromBackup = tryReadAuthFile(`${filePath}.bak`);
+  if (fromBackup) {
+    globalThis.__birrgateAuthStore = fromBackup;
+    persistAuthState(fromBackup);
+    return fromBackup;
   }
 
   const initial = createInitialAuthState();
@@ -549,6 +599,7 @@ export function updateGatewaySettingsByMaster(
     organizationName?: string;
     defaultReturnUrl?: string;
     defaultWebhookUrl?: string;
+    regenerateWebhookSecret?: boolean;
     autoIssueReceiptOnSmsMatch?: boolean;
     strictAmountMatch?: boolean;
   }
@@ -602,6 +653,10 @@ export function updateGatewaySettingsByMaster(
     next.defaultWebhookUrl = raw || undefined;
   }
 
+  if (updates.regenerateWebhookSecret === true || !next.defaultWebhookSecret) {
+    next.defaultWebhookSecret = generateWebhookSecret();
+  }
+
   if (typeof updates.autoIssueReceiptOnSmsMatch === 'boolean') {
     next.autoIssueReceiptOnSmsMatch = updates.autoIssueReceiptOnSmsMatch;
   }
@@ -637,6 +692,7 @@ export function resetGatewaySettingsByMaster(
   const defaults: GatewayOrganizationSettings = {
     organizationName: MASTER_ORGANIZATION,
     defaultSettlementCurrency: 'ETB',
+    defaultWebhookSecret: generateWebhookSecret(),
     autoIssueReceiptOnSmsMatch: true,
     strictAmountMatch: true,
     allowPublicSignup: false,

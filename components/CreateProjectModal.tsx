@@ -7,6 +7,7 @@ import type { GatewayEnvironment } from '@/lib/types';
 
 interface CreateProjectModalProps {
   open: boolean;
+  isMaster?: boolean;
   onClose: () => void;
   onCreate: (input: {
     name: string;
@@ -20,6 +21,7 @@ interface CreateProjectModalProps {
 
 export function CreateProjectModal({
   open,
+  isMaster = false,
   onClose,
   onCreate,
 }: CreateProjectModalProps) {
@@ -102,7 +104,9 @@ export function CreateProjectModal({
               Create Integration Project
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Generates dedicated Public, Secret, and Android Pairing keys for Telebirr.
+              {isMaster
+                ? 'Generates dedicated Public, Secret, and Android Pairing keys for Telebirr.'
+                : 'Submits project details for Master User (Amanueal_G) approval before keys activate.'}
             </p>
           </div>
           <button
@@ -116,6 +120,13 @@ export function CreateProjectModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {!isMaster && (
+            <div className="p-3 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg leading-relaxed">
+              Projects created by Operators or Admins start in{' '}
+              <span className="font-semibold">Pending Master Approval</span>. API keys, payment links, and Android SMS pairing activate once the Master User (<code className="font-mono">Amanueal_G</code>) approves the project.
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -243,7 +254,13 @@ export function CreateProjectModal({
               disabled={submitting}
               className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
-              {submitting ? 'Generating Keys...' : 'Create Project & Keys'}
+              {submitting
+                ? isMaster
+                  ? 'Generating Keys...'
+                  : 'Submitting Project...'
+                : isMaster
+                  ? 'Create Project & Keys'
+                  : 'Submit for Master Approval'}
             </button>
           </div>
         </form>

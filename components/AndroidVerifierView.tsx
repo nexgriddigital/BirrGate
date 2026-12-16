@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Receipt, Smartphone } from 'lucide-react';
+import Link from 'next/link';
+import { Check, Copy, ExternalLink, Receipt, Smartphone } from 'lucide-react';
 import { parseTelebirrSms } from '@/lib/telebirr-parser';
 import { formatEtb } from '@/lib/api-keys';
 import { SmsMatchStatusText } from './StatusIndicator';
@@ -52,7 +53,11 @@ export function AndroidVerifierView({
   );
 
   const [selectedProjectId, setSelectedProjectId] = useState(
-    defaultPending?.projectId || activeProject?.id || projects[0]?.id || ''
+    defaultPending?.projectId ||
+      activeProject?.id ||
+      projects.find((p) => p.status === 'active')?.id ||
+      projects[0]?.id ||
+      ''
   );
   const [deviceId, setDeviceId] = useState('android-telebirr-pos-01');
   const [smsText, setSmsText] = useState(() => {
@@ -73,7 +78,11 @@ export function AndroidVerifierView({
   const [copiedKotlin, setCopiedKotlin] = useState(false);
 
   const targetProject =
-    projects.find((p) => p.id === selectedProjectId) || activeProject || projects[0] || null;
+    projects.find((p) => p.id === selectedProjectId) ||
+    activeProject ||
+    projects.find((p) => p.status === 'active') ||
+    projects[0] ||
+    null;
 
   const liveParsed = useMemo(() => parseTelebirrSms(smsText), [smsText]);
 
@@ -141,7 +150,8 @@ export function AndroidVerifierView({
     }
   };
 
-  const kotlinSnippet = `// Android SmsReceiver -> BirrGate POST /api/v1/telebirr/confirm-sms
+  const kotlinSnippet = `// 1) Push incoming Telebirr SMS -> BirrGate POST /api/v1/telebirr/confirm-sms
+//    Auth: X-Android-Pairing-Code OR Authorization: Bearer BG-SECK_...
 val payload = JSONObject().apply {
     put("sms_text", incomingTelebirrSmsBody)
     put("sender_address", "telebirr")
@@ -152,17 +162,35 @@ val request = Request.Builder()
     .addHeader("X-Android-Pairing-Code", "${targetProject?.androidPairingCode || 'BG-ANDR-XXXX'}")
     .addHeader("Content-Type", "application/json")
     .post(payload.toString().toRequestBody("application/json".toMediaType()))
-    .build()`;
+    .build()
+
+// Expected JSON response statuses:
+// "confirmed" | "amount_mismatch" | "duplicate" | "unmatched" | "parse_error"
+// When confirmed & autoIssueReceiptOnSmsMatch=true:
+// response.optJSONObject("receipt") -> { receipt_number, disclaimer }
+
+// 2) Dashboard / Mobile Companion Queue Sync:
+// GET /api/v1/telebirr/confirm-sms (Header: X-Android-Pairing-Code)`;
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Android Telebirr SMS Verifier
-        </h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Test and monitor how the companion Android app reads incoming Telebirr SMS receipts, extracts amount and reference number, and confirms customer payments.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Android Telebirr SMS Verifier
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Test and monitor how the companion Android app reads incoming Telebirr SMS receipts, enforces strict ETB amount checks, and issues immutable receipts.
+          </p>
+        </div>
+        <Link
+          href="/mobile"
+          className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+        >
+          <Smartphone className="w-4 h-4 shrink-0" />
+          <span>Open Mobile Companion App</span>
+          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+        </Link>
       </div>
 
       {/* Interactive Simulator + Live Parser */}
@@ -222,7 +250,15 @@ val request = Request.Builder()
                 ) : (
                   projects.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({p.telebirrNumber})
+                      {p.name} ({p.telebirrNumber}
+                      {p.status === 'pending_approval'
+                        ? ' · Pending Approval'
+                        : p.status === 'rejected'
+                          ? ' · Rejected'
+                          : p.status === 'paused'
+                            ? ' · Paused'
+                            : ''}
+                      )
                     </option>
                   ))
                 )}
@@ -282,13 +318,32 @@ val request = Request.Builder()
             </div>
           )}
 
+          {targetProject && targetProject.status !== 'active' && (
+            <div className="p-3 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg">
+              {targetProject.status === 'pending_approval'
+                ? 'Target project is awaiting Master User (Amanueal_G) approval before SMS confirmations are accepted.'
+                : targetProject.status === 'rejected'
+                  ? 'Target project was rejected by the Master Administrator.'
+                  : 'Target project is paused. Activate it in Projects & Keys before confirming SMS.'}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-4">
             <span className="text-xs text-slate-500">
-              Pairing code: <code className="font-mono text-slate-700">{targetProject?.androidPairingCode || '—'}</code>
+              Pairing code:{' '}
+              <code className="font-mono text-slate-700">
+                {targetProject?.status === 'pending_approval'
+                  ? 'Pending Master approval'
+                  : targetProject?.status === 'rejected'
+                    ? 'Locked (Rejected)'
+                    : targetProject?.androidPairingCode || '—'}
+              </code>
             </span>
             <button
               type="submit"
-              disabled={submitting || !targetProject}
+              disabled={
+                submitting || !targetProject || targetProject.status !== 'active'
+              }
               className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
               {submitting ? 'Verifying...' : 'Verify & Confirm SMS'}
@@ -352,7 +407,7 @@ val request = Request.Builder()
               Android Confirmation App Integration Contract
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Endpoint your companion Android SMS listener calls when a Telebirr SMS arrives.
+              Endpoint your companion Android SMS listener calls when a Telebirr SMS arrives, including strict ETB matching and automatic receipt issuance.
             </p>
           </div>
           <button
@@ -371,6 +426,26 @@ val request = Request.Builder()
         <pre className="p-4 bg-slate-900 text-slate-100 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
           {kotlinSnippet}
         </pre>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600 pt-1">
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+            <p className="font-semibold text-slate-900">Pairing &amp; Queue Sync</p>
+            <p className="mt-1">
+              Both <code className="font-mono text-slate-800">/</code> and <code className="font-mono text-slate-800">/mobile</code> poll <code className="font-mono text-slate-800">GET /api/v1/telebirr/confirm-sms</code> using your project&apos;s pairing code.
+            </p>
+          </div>
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+            <p className="font-semibold text-slate-900">Strict ETB Policy</p>
+            <p className="mt-1">
+              Partial or mismatched transfers return <code className="font-mono text-slate-800">amount_mismatch</code> and withhold receipt issuance when strict matching is enabled in Settings.
+            </p>
+          </div>
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+            <p className="font-semibold text-slate-900">Auto-Issued Receipts</p>
+            <p className="mt-1">
+              Confirmed matches return <code className="font-mono text-slate-800">receipt.receipt_number</code> and the non-editable disclaimer for customer proof.
+            </p>
+          </div>
+        </div>
       </section>
 
       {/* SMS Confirmation History + Webhook Log */}

@@ -86,7 +86,12 @@ export async function fetchMerchantWorkspace(uid: string): Promise<{
         secretKeyPrefix: String(data.secretKeyPrefix),
         secretKeyHash: String(data.secretKeyHash),
         androidPairingCode: String(data.androidPairingCode),
-        status: data.status === 'paused' ? 'paused' : 'active',
+        status:
+          data.status === 'paused' ||
+          data.status === 'pending_approval' ||
+          data.status === 'rejected'
+            ? data.status
+            : 'active',
         createdAt: toIsoString(data.createdAt),
         updatedAt: toIsoString(data.updatedAt),
       });

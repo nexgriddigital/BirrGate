@@ -45,9 +45,16 @@ export async function GET(
     );
   }
 
-  const status = session?.status ?? tx?.status ?? 'awaiting_payment';
+  const rawStatus = session?.status ?? tx?.status ?? 'awaiting_payment';
+  const chapaStatus =
+    rawStatus === 'paid'
+      ? 'success'
+      : rawStatus === 'amount_mismatch' || rawStatus === 'failed' || rawStatus === 'expired'
+        ? 'failed'
+        : 'pending';
   const amount = session?.amount ?? tx?.amount ?? 0;
   const reference = session?.telebirrRefNumber ?? tx?.telebirrRefNumber ?? null;
+  const receipt = store.receipts.get(txRef);
 
   return NextResponse.json({
     message: 'Payment details fetched',
@@ -58,8 +65,10 @@ export async function GET(
       amount,
       currency: 'ETB',
       payment_method: 'telebirr',
-      status,
+      status: chapaStatus,
+      gateway_status: rawStatus,
       reference,
+      receipt_number: receipt?.receiptNumber ?? null,
       customer_name: tx?.customerName ?? null,
       created_at: session?.createdAt ?? tx?.createdAt,
       confirmed_at: session?.confirmedAt ?? tx?.confirmedAt ?? null,

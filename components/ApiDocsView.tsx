@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Check, Copy, Send } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, KeyRound, Send } from 'lucide-react';
+import { useGatewayApiBaseUrl } from '@/hooks/useGatewayApiBaseUrl';
 import type { MerchantProject } from '@/lib/types';
 
 interface ApiDocsViewProps {
@@ -19,10 +20,17 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
     status: number;
     body: Record<string, unknown>;
   } | null>(null);
-  const [copiedCurl, setCopiedCurl] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const apiBaseUrl = useGatewayApiBaseUrl();
 
-  const curlExample = `curl -X POST https://your-gateway-host/api/v1/transaction/initialize \\
-  -H "Authorization: Bearer BG-SECK_TEST-..." \\
+  const copyField = (id: string, value: string) => {
+    void navigator.clipboard?.writeText(value);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  const curlExample = `curl -X POST ${apiBaseUrl}/transaction/initialize \\
+  -H "Authorization: Bearer BG-SECK_LIVE-..." \\
   -H "Content-Type: application/json" \\
   -d '{
     "amount": "500.00",
@@ -93,9 +101,111 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
           Chapa-Compatible Telebirr API
         </h1>
         <p className="text-sm text-slate-600 mt-1">
-          Integrate multiple websites and apps using standard initialize and verify endpoints locked to ETB Telebirr.
+          Integrate multiple websites and apps using standard initialize, verify, and webhook endpoints locked to ETB Telebirr.
         </p>
       </div>
+
+      {/* Environment Variables Card */}
+      <section
+        aria-label="Integration environment variables"
+        className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+      >
+        <div className="flex items-center gap-2">
+          <KeyRound className="w-4 h-4 text-emerald-700" />
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Environment Variables for Connected Apps
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Copy these values into your external app&apos;s environment configuration (such as <code className="font-mono">BG_SECRET_KEY</code>, <code className="font-mono">BG_API_BASE</code>, and <code className="font-mono">BG_WEBHOOK_SECRET</code>).
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono font-semibold text-slate-900">
+                BG_API_BASE
+              </span>
+              <button
+                type="button"
+                onClick={() => copyField('docs-api-base', apiBaseUrl)}
+                className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
+              >
+                {copiedId === 'docs-api-base' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy
+                  </>
+                )}
+              </button>
+            </div>
+            <code className="block font-mono text-slate-800 break-all">
+              {apiBaseUrl}
+            </code>
+            <p className="text-slate-500">
+              Base API URL without <code className="font-mono">/transaction/initialize</code> at the end.
+            </p>
+          </div>
+
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+            <span className="block font-mono font-semibold text-slate-900">
+              BG_SECRET_KEY
+            </span>
+            <code className="block font-mono text-slate-800 break-all">
+              {activeProject && activeProject.status === 'active'
+                ? activeProject.secretKeyPrefix
+                : 'BG-SECK_LIVE-... (from Projects & Keys)'}
+            </code>
+            <p className="text-slate-500">
+              Shown in full once when you create, approve, or rotate keys in Projects &amp; Keys.
+            </p>
+          </div>
+
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono font-semibold text-slate-900">
+                BG_WEBHOOK_SECRET
+              </span>
+              {activeProject?.status === 'active' && activeProject.webhookSecret && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyField('docs-wh-secret', activeProject.webhookSecret!)
+                  }
+                  className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
+                >
+                  {copiedId === 'docs-wh-secret' ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      Copy
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+            <code className="block font-mono text-slate-800 break-all">
+              {activeProject?.status === 'active' && activeProject.webhookSecret
+                ? activeProject.webhookSecret
+                : 'Available in Projects & Keys or Settings'}
+            </code>
+            <p className="text-slate-500">
+              Verifies <code className="font-mono">Chapa-Signature</code> / <code className="font-mono">x-chapa-signature</code> HMAC-SHA256 webhooks.
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* Endpoint Summary Table */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -272,15 +382,11 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(curlExample);
-                  setCopiedCurl(true);
-                  setTimeout(() => setCopiedCurl(false), 1800);
-                }}
+                onClick={() => copyField('curl', curlExample)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
               >
-                {copiedCurl ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedCurl ? 'Copied' : 'Copy cURL'}
+                {copiedId === 'curl' ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedId === 'curl' ? 'Copied' : 'Copy cURL'}
               </button>
             </div>
 

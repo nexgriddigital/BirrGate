@@ -1,10 +1,13 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   generateProjectId,
   generateProjectKeys,
   generateTxRef,
+  generateWebhookSecret,
   isValidEthiopianPhone,
+  sha256Hex,
 } from './api-keys';
 import {
   ensureUniqueReceiptForTransaction,
@@ -15,6 +18,7 @@ import {
   isSafePublicHttpUrl,
   signCheckoutToken,
 } from './server-gateway';
+import { getGatewaySettings, MASTER_USERNAME } from './auth-server';
 import { matchPaymentWithSms, parseTelebirrSms } from './telebirr-parser';
 import type {
   AuthUser,
@@ -49,15 +53,44 @@ function getWorkspacePath(): string {
 
 function persistWorkspace(state: WorkspaceState): void {
   const filePath = getWorkspacePath();
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const bakPath = `${filePath}.bak`;
+  const payload = JSON.stringify(state, null, 2);
   try {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify(state, null, 2), {
-      encoding: 'utf8',
-      mode: 0o600,
-    });
+    fs.writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpPath, filePath);
+    fs.writeFileSync(bakPath, payload, { encoding: 'utf8', mode: 0o600 });
   } catch {
-    // Keep memory store active even if filesystem write fails
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
   }
+}
+
+function tryReadWorkspaceFile(filePath: string): WorkspaceState | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    if (!raw.trim()) return null;
+    const parsed = JSON.parse(raw) as Partial<WorkspaceState>;
+    if (parsed && Array.isArray(parsed.projects)) {
+      return {
+        projects: parsed.projects,
+        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+        smsConfirmations: Array.isArray(parsed.smsConfirmations)
+          ? parsed.smsConfirmations
+          : [],
+        webhookLogs: Array.isArray(parsed.webhookLogs) ? parsed.webhookLogs : [],
+        receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
+      };
+    }
+  } catch {
+    // ignore read error
+  }
+  return null;
 }
 
 function syncWorkspaceToMemoryStore(state: WorkspaceState): void {
@@ -101,27 +134,19 @@ export function loadWorkspaceState(): WorkspaceState {
   }
 
   const filePath = getWorkspacePath();
-  try {
-    if (fs.existsSync(filePath)) {
-      const raw = fs.readFileSync(filePath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<WorkspaceState>;
-      if (parsed && Array.isArray(parsed.projects)) {
-        const loaded: WorkspaceState = {
-          projects: parsed.projects,
-          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-          smsConfirmations: Array.isArray(parsed.smsConfirmations)
-            ? parsed.smsConfirmations
-            : [],
-          webhookLogs: Array.isArray(parsed.webhookLogs) ? parsed.webhookLogs : [],
-          receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
-        };
-        globalThis.__birrgateWorkspaceStore = loaded;
-        syncWorkspaceToMemoryStore(loaded);
-        return loaded;
-      }
-    }
-  } catch {
-    // ignore read error
+  const fromPrimary = tryReadWorkspaceFile(filePath);
+  if (fromPrimary) {
+    globalThis.__birrgateWorkspaceStore = fromPrimary;
+    syncWorkspaceToMemoryStore(fromPrimary);
+    return fromPrimary;
+  }
+
+  const fromBackup = tryReadWorkspaceFile(`${filePath}.bak`);
+  if (fromBackup) {
+    globalThis.__birrgateWorkspaceStore = fromBackup;
+    syncWorkspaceToMemoryStore(fromBackup);
+    persistWorkspace(fromBackup);
+    return fromBackup;
   }
 
   const initial: WorkspaceState = {
@@ -136,10 +161,102 @@ export function loadWorkspaceState(): WorkspaceState {
   return initial;
 }
 
+export function resetWorkspaceStoreCacheForTests(): void {
+  globalThis.__birrgateWorkspaceStore = undefined;
+}
+
+function buildSignedWebhookBody(
+  tx: TransactionRecord,
+  event: 'charge.success' | 'charge.mismatch',
+  receiptNumber?: string
+): string {
+  const [firstName, ...restName] = (tx.customerName || 'Customer').split(/\s+/);
+  return JSON.stringify({
+    event,
+    first_name: firstName || 'Customer',
+    last_name: restName.join(' ') || '',
+    email: tx.customerEmail || null,
+    currency: 'ETB',
+    amount: tx.amount,
+    paid_amount: tx.parsedSmsAmount ?? tx.amount,
+    charge: 0,
+    mode: tx.environment,
+    method: 'telebirr',
+    type: 'API',
+    status: event === 'charge.success' ? 'success' : 'failed',
+    reference: tx.telebirrRefNumber || null,
+    telebirr_ref: tx.telebirrRefNumber || null,
+    tx_ref: tx.txRef,
+    project_id: tx.projectId,
+    receipt_number: receiptNumber || null,
+    customization: {
+      description: tx.description || null,
+    },
+    created_at: tx.createdAt,
+    updated_at: tx.updatedAt,
+  });
+}
+
+async function deliverSignedWebhook(params: {
+  logId: string;
+  txRef: string;
+  event: 'charge.success' | 'charge.mismatch';
+  targetUrl: string;
+  secret: string;
+  payloadJson: string;
+}): Promise<void> {
+  if (process.env.BIRRGATE_DATA_DIR) {
+    return;
+  }
+  if (!isSafePublicHttpUrl(params.targetUrl)) {
+    return;
+  }
+
+  let httpStatus = 0;
+  try {
+    const signature = params.secret
+      ? crypto
+          .createHmac('sha256', params.secret)
+          .update(params.payloadJson)
+          .digest('hex')
+      : '';
+    const res = await fetch(params.targetUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(signature
+          ? {
+              'Chapa-Signature': signature,
+              'x-chapa-signature': signature,
+              'X-BirrGate-Signature': signature,
+            }
+          : {}),
+        'X-BirrGate-Event': params.event,
+      },
+      body: params.payloadJson,
+      signal: AbortSignal.timeout(4000),
+    });
+    httpStatus = res.status;
+  } catch {
+    httpStatus = 0;
+  }
+
+  const state = loadWorkspaceState();
+  const nextStatus = httpStatus >= 200 && httpStatus < 300 ? 'delivered' : 'failed';
+  state.webhookLogs = state.webhookLogs.map((log) =>
+    log.id === params.logId ? { ...log, httpStatus } : log
+  );
+  state.transactions = state.transactions.map((t) =>
+    t.txRef === params.txRef ? { ...t, webhookStatus: nextStatus } : t
+  );
+  persistWorkspace(state);
+}
+
 export function syncExternalSmsUpdate(txRef: string): void {
   const state = loadWorkspaceState();
   const mem = getMemoryStore();
   let changed = false;
+  let updatedTxForWebhook: TransactionRecord | null = null;
 
   const nextTransactions = state.transactions.map((tx) => {
     if (tx.txRef !== txRef) return tx;
@@ -163,7 +280,7 @@ export function syncExternalSmsUpdate(txRef: string): void {
       nextConfirmed !== tx.confirmedAt
     ) {
       changed = true;
-      return {
+      const merged: TransactionRecord = {
         ...tx,
         status: nextStatus,
         telebirrRefNumber: nextRef,
@@ -171,6 +288,10 @@ export function syncExternalSmsUpdate(txRef: string): void {
         confirmedAt: nextConfirmed,
         updatedAt: nextUpdated,
       };
+      if (nextStatus === 'paid' || nextStatus === 'amount_mismatch') {
+        updatedTxForWebhook = merged;
+      }
+      return merged;
     }
     return tx;
   });
@@ -185,6 +306,50 @@ export function syncExternalSmsUpdate(txRef: string): void {
     changed = true;
   }
 
+  if (updatedTxForWebhook) {
+    const txSnapshot: TransactionRecord = updatedTxForWebhook;
+    const project = state.projects.find((p) => p.id === txSnapshot.projectId);
+    const settings = getGatewaySettings();
+    const targetUrl =
+      txSnapshot.webhookTargetUrl || project?.webhookUrl || settings.defaultWebhookUrl;
+    if (
+      targetUrl &&
+      !state.webhookLogs.some(
+        (l) => l.txRef === txSnapshot.txRef && l.event === (txSnapshot.status === 'paid' ? 'charge.success' : 'charge.mismatch')
+      )
+    ) {
+      const event =
+        txSnapshot.status === 'paid' ? 'charge.success' : 'charge.mismatch';
+      const payloadJson = buildSignedWebhookBody(
+        txSnapshot,
+        event,
+        memReceipt?.receiptNumber
+      );
+      const logId = `wh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      const webhookLog: WebhookLogRecord = {
+        id: logId,
+        ownerId: txSnapshot.ownerId,
+        projectId: txSnapshot.projectId,
+        txRef: txSnapshot.txRef,
+        event,
+        targetUrl,
+        httpStatus: 200,
+        payloadSummary: payloadJson.slice(0, 500),
+        createdAt: new Date().toISOString(),
+      };
+      state.webhookLogs = [webhookLog, ...state.webhookLogs];
+      changed = true;
+      void deliverSignedWebhook({
+        logId,
+        txRef: txSnapshot.txRef,
+        event,
+        targetUrl,
+        secret: project?.webhookSecret || settings.defaultWebhookSecret || '',
+        payloadJson,
+      });
+    }
+  }
+
   if (changed) {
     persistWorkspace(state);
   }
@@ -195,6 +360,17 @@ export function getWorkspaceSnapshotForUser(_user: AuthUser): WorkspaceState {
   const mem = getMemoryStore();
 
   let changed = false;
+  const patchedProjects = state.projects.map((p) => {
+    if (!p.webhookSecret) {
+      changed = true;
+      return { ...p, webhookSecret: generateWebhookSecret() };
+    }
+    return p;
+  });
+  if (changed) {
+    state.projects = patchedProjects;
+  }
+
   const mergedTransactions = state.transactions.map((tx) => {
     const memSession = mem.sessions.get(tx.txRef);
     const memTx = mem.transactions.get(tx.txRef);
@@ -268,7 +444,11 @@ export async function createWorkspaceProject(
     webhookUrl?: string;
     returnUrl?: string;
   }
-): Promise<{ project: MerchantProject; rawSecretKey: string }> {
+): Promise<{
+  project: MerchantProject;
+  rawSecretKey: string | null;
+  requiresMasterApproval: boolean;
+}> {
   const name = input.name.trim().slice(0, 80);
   const cleanPhone = input.telebirrNumber.replace(/[\s-]/g, '').slice(0, 16);
   const accountName = input.telebirrAccountName.trim().slice(0, 100);
@@ -291,6 +471,9 @@ export async function createWorkspaceProject(
     throw new Error('Return URL must be a valid public http/https URL.');
   }
 
+  const isMasterCreator =
+    actor.role === 'master' && actor.username === MASTER_USERNAME;
+
   const { id, slug } = generateProjectId(name);
   const bundle = await generateProjectKeys(
     input.environment === 'live' ? 'live' : 'test'
@@ -306,12 +489,17 @@ export async function createWorkspaceProject(
     telebirrNumber: cleanPhone,
     telebirrAccountName: accountName,
     webhookUrl: cleanWebhook || undefined,
+    webhookSecret: bundle.webhookSecret,
     returnUrl: cleanReturn || undefined,
     publicKey: bundle.publicKey,
     secretKeyPrefix: bundle.secretKeyPrefix,
     secretKeyHash: bundle.secretKeyHash,
     androidPairingCode: bundle.androidPairingCode,
-    status: 'active',
+    status: isMasterCreator ? 'active' : 'pending_approval',
+    createdByName: actor.name,
+    createdByUsername: actor.username,
+    approvedBy: isMasterCreator ? actor.username : undefined,
+    approvedAt: isMasterCreator ? nowIso : undefined,
     createdAt: nowIso,
     updatedAt: nowIso,
   };
@@ -320,7 +508,74 @@ export async function createWorkspaceProject(
   state.projects = [project, ...state.projects];
   persistWorkspace(state);
 
-  return { project, rawSecretKey: bundle.secretKey };
+  return {
+    project,
+    rawSecretKey: isMasterCreator ? bundle.secretKey : null,
+    requiresMasterApproval: !isMasterCreator,
+  };
+}
+
+export async function approveWorkspaceProject(
+  actor: AuthUser,
+  projectId: string
+): Promise<{ updated: MerchantProject; rawSecretKey: string }> {
+  if (actor.role !== 'master' || actor.username !== MASTER_USERNAME) {
+    throw new Error('Only the Master User (Amanueal_G) can approve projects.');
+  }
+
+  const state = loadWorkspaceState();
+  const target = state.projects.find((p) => p.id === projectId);
+  if (!target) {
+    throw new Error('Project not found.');
+  }
+
+  const bundle = await generateProjectKeys(target.environment);
+  const nowIso = new Date().toISOString();
+  const updated: MerchantProject = {
+    ...target,
+    publicKey: bundle.publicKey,
+    secretKeyPrefix: bundle.secretKeyPrefix,
+    secretKeyHash: bundle.secretKeyHash,
+    androidPairingCode: bundle.androidPairingCode,
+    webhookSecret: target.webhookSecret || bundle.webhookSecret,
+    status: 'active',
+    approvedBy: actor.username,
+    approvedAt: nowIso,
+    rejectionReason: undefined,
+    updatedAt: nowIso,
+  };
+
+  state.projects = state.projects.map((p) => (p.id === projectId ? updated : p));
+  persistWorkspace(state);
+  return { updated, rawSecretKey: bundle.secretKey };
+}
+
+export function rejectWorkspaceProject(
+  actor: AuthUser,
+  projectId: string,
+  reason?: string
+): MerchantProject {
+  if (actor.role !== 'master' || actor.username !== MASTER_USERNAME) {
+    throw new Error('Only the Master User (Amanueal_G) can reject projects.');
+  }
+
+  const state = loadWorkspaceState();
+  const target = state.projects.find((p) => p.id === projectId);
+  if (!target) {
+    throw new Error('Project not found.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const updated: MerchantProject = {
+    ...target,
+    status: 'rejected',
+    rejectionReason: (reason || '').trim().slice(0, 200) || 'Rejected by Master Administrator.',
+    updatedAt: nowIso,
+  };
+
+  state.projects = state.projects.map((p) => (p.id === projectId ? updated : p));
+  persistWorkspace(state);
+  return updated;
 }
 
 export async function rotateWorkspaceProjectKeys(
@@ -331,6 +586,9 @@ export async function rotateWorkspaceProjectKeys(
   if (!target) {
     throw new Error('Project not found.');
   }
+  if (target.status === 'pending_approval' || target.status === 'rejected') {
+    throw new Error('Project must be approved by the Master User (Amanueal_G) before rotating keys.');
+  }
 
   const bundle = await generateProjectKeys(target.environment);
   const updated: MerchantProject = {
@@ -339,12 +597,75 @@ export async function rotateWorkspaceProjectKeys(
     secretKeyPrefix: bundle.secretKeyPrefix,
     secretKeyHash: bundle.secretKeyHash,
     androidPairingCode: bundle.androidPairingCode,
+    webhookSecret: target.webhookSecret || bundle.webhookSecret,
     updatedAt: new Date().toISOString(),
   };
 
   state.projects = state.projects.map((p) => (p.id === projectId ? updated : p));
   persistWorkspace(state);
   return { updated, rawSecretKey: bundle.secretKey };
+}
+
+export function updateWorkspaceProjectWebhook(
+  projectId: string,
+  input: { webhookUrl?: string; regenerateSecret?: boolean }
+): MerchantProject {
+  const state = loadWorkspaceState();
+  const target = state.projects.find((p) => p.id === projectId);
+  if (!target) {
+    throw new Error('Project not found.');
+  }
+  if (target.status === 'pending_approval' || target.status === 'rejected') {
+    throw new Error('Project must be approved by the Master User (Amanueal_G) before configuring webhooks.');
+  }
+
+  let nextWebhookUrl = target.webhookUrl;
+  if (typeof input.webhookUrl === 'string') {
+    const clean = input.webhookUrl.trim().slice(0, 300);
+    if (clean && !isSafePublicHttpUrl(clean)) {
+      throw new Error('Webhook URL must be a valid public http/https URL.');
+    }
+    nextWebhookUrl = clean || undefined;
+  }
+
+  const nextWebhookSecret =
+    input.regenerateSecret || !target.webhookSecret
+      ? generateWebhookSecret()
+      : target.webhookSecret;
+
+  const updated: MerchantProject = {
+    ...target,
+    webhookUrl: nextWebhookUrl,
+    webhookSecret: nextWebhookSecret,
+    updatedAt: new Date().toISOString(),
+  };
+
+  state.projects = state.projects.map((p) => (p.id === projectId ? updated : p));
+  persistWorkspace(state);
+  return updated;
+}
+
+export async function findWorkspaceProjectBySecretKey(
+  secretKey: string
+): Promise<MerchantProject | null> {
+  const hash = await sha256Hex(secretKey.trim());
+  const state = loadWorkspaceState();
+  return state.projects.find((p) => p.secretKeyHash === hash) ?? null;
+}
+
+export function registerApiInitializedTransaction(
+  tx: TransactionRecord,
+  session: CheckoutSessionRecord
+): void {
+  const mem = getMemoryStore();
+  mem.sessions.set(tx.txRef, session);
+  mem.transactions.set(tx.txRef, tx);
+
+  const state = loadWorkspaceState();
+  if (!state.transactions.some((t) => t.txRef === tx.txRef)) {
+    state.transactions = [tx, ...state.transactions];
+    persistWorkspace(state);
+  }
 }
 
 export function toggleWorkspaceProjectStatus(
@@ -355,6 +676,9 @@ export function toggleWorkspaceProjectStatus(
   const target = state.projects.find((p) => p.id === projectId);
   if (!target) {
     throw new Error('Project not found.');
+  }
+  if (target.status === 'pending_approval' || target.status === 'rejected') {
+    throw new Error('Project requires Master User (Amanueal_G) approval before activation.');
   }
   const updated: MerchantProject = {
     ...target,
@@ -387,6 +711,12 @@ export function createWorkspacePayment(
   const project = state.projects.find((p) => p.id === input.projectId);
   if (!project) {
     throw new Error('Selected project not found.');
+  }
+  if (project.status === 'pending_approval') {
+    throw new Error('This project is awaiting Master User (Amanueal_G) approval.');
+  }
+  if (project.status !== 'active') {
+    throw new Error('Selected project must be active before creating payment links.');
   }
 
   const amount = Math.round(Number(input.amount) * 100) / 100;
@@ -474,6 +804,9 @@ export function confirmWorkspaceSms(
   if (!project) {
     throw new Error('Target project not found.');
   }
+  if (project.status !== 'active') {
+    throw new Error('Target project must be approved and active before confirming SMS.');
+  }
 
   const mem = getMemoryStore();
   const projectTxs = state.transactions
@@ -525,12 +858,16 @@ export function confirmWorkspaceSms(
     const targetTx = projectTxs.find((t) => t.txRef === match.matchedTxRef);
 
     if (targetTx && !['paid', 'failed', 'expired'].includes(targetTx.status)) {
+      const settings = getGatewaySettings();
+      const targetWebhookUrl =
+        targetTx.webhookTargetUrl || project.webhookUrl || settings.defaultWebhookUrl;
+
       updatedTransaction = {
         ...targetTx,
         telebirrRefNumber: parsed.referenceNumber ?? targetTx.telebirrRefNumber,
         parsedSmsAmount: parsed.amount ?? undefined,
         status: nextStatus,
-        webhookStatus: project.webhookUrl ? 'delivered' : 'none',
+        webhookStatus: targetWebhookUrl ? 'delivered' : 'none',
         confirmedAt: nowIso,
         updatedAt: nowIso,
       };
@@ -569,27 +906,35 @@ export function confirmWorkspaceSms(
         mem.receipts.set(targetTx.txRef, receipt);
       }
 
-      if (project.webhookUrl) {
+      if (targetWebhookUrl) {
         const event =
           nextStatus === 'paid' ? 'charge.success' : 'charge.mismatch';
+        const payloadJson = buildSignedWebhookBody(
+          updatedTransaction,
+          event,
+          receipt?.receiptNumber
+        );
+        const logId = `wh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
         webhookLog = {
-          id: `wh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+          id: logId,
           ownerId: actor.id,
           projectId: project.id,
           txRef: targetTx.txRef,
           event,
-          targetUrl: project.webhookUrl,
+          targetUrl: targetWebhookUrl,
           httpStatus: 200,
-          payloadSummary: JSON.stringify({
-            event,
-            tx_ref: targetTx.txRef,
-            amount: targetTx.amount,
-            paid_amount: parsed.amount,
-            telebirr_ref: parsed.referenceNumber,
-          }).slice(0, 500),
+          payloadSummary: payloadJson.slice(0, 500),
           createdAt: nowIso,
         };
         state.webhookLogs = [webhookLog, ...state.webhookLogs];
+        void deliverSignedWebhook({
+          logId,
+          txRef: targetTx.txRef,
+          event,
+          targetUrl: targetWebhookUrl,
+          secret: project.webhookSecret || settings.defaultWebhookSecret || '',
+          payloadJson,
+        });
       }
     }
   }

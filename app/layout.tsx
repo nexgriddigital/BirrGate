@@ -1,8 +1,9 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { DM_Sans, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/components/AuthProvider';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { OfflineIndicator } from '@/components/OfflineIndicator';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -22,14 +23,26 @@ const jetbrainsMono = JetBrains_Mono({
   variable: '--font-mono',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#047857',
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
+
 export const metadata: Metadata = {
   title: 'BirrGate — Telebirr Payment Gateway',
   description:
     'Multi-project Ethiopian Telebirr payment gateway with API key management, hosted checkout, webhook logs, and Android SMS confirmation API.',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'BirrGate',
+  },
   icons: {
-    icon: '/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg',
-    shortcut: '/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg',
-    apple: '/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg',
+    icon: '/pwa-192x192.png',
+    shortcut: '/pwa-192x192.png',
+    apple: '/apple-touch-icon.png',
   },
   openGraph: {
     title: 'BirrGate — Telebirr Payment Gateway',
@@ -57,9 +70,13 @@ export default function RootLayout({
     >
       <body suppressHydrationWarning className="min-h-screen bg-slate-50 text-slate-900">
         <ErrorBoundary>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            {children}
+            <OfflineIndicator />
+          </AuthProvider>
         </ErrorBoundary>
       </body>
     </html>
   );
 }
+

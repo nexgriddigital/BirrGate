@@ -2,10 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   BookOpen,
+  ExternalLink,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -26,6 +28,7 @@ import { SettingsView } from './SettingsView';
 import { CreateProjectModal } from './CreateProjectModal';
 import { CreatePaymentModal } from './CreatePaymentModal';
 import { AnimatedReceiptModal } from './AnimatedReceiptModal';
+import { PWAInstallButton } from './PWAInstallButton';
 import { BrandLoadingScreen, BRAND_LOADING_MIN_MS } from './BrandLoadingScreen';
 import type {
   GatewayEnvironment,
@@ -90,6 +93,18 @@ function AuthenticatedConsole() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  const isMaster = Boolean(
+    user && user.role === 'master' && user.username === 'Amanueal_G'
+  );
+
+  const pickPreferredProjectId = useCallback(
+    (list: MerchantProject[], prev: string) => {
+      if (prev && list.some((p) => p.id === prev)) return prev;
+      return list.find((p) => p.status === 'active')?.id || list[0]?.id || '';
+    },
+    []
+  );
+
   const loadWorkspace = useCallback(async () => {
     if (!user || !token) return;
     const res = await authFetch('/api/workspace');
@@ -106,12 +121,8 @@ function AuthenticatedConsole() {
     setSmsConfirmations(data.smsConfirmations);
     setWebhookLogs(data.webhookLogs);
     setReceipts(data.receipts);
-    setActiveProjectId((prev) =>
-      data.projects.some((p) => p.id === prev)
-        ? prev
-        : data.projects[0]?.id || ''
-    );
-  }, [user, token, authFetch]);
+    setActiveProjectId((prev) => pickPreferredProjectId(data.projects, prev));
+  }, [user, token, authFetch, pickPreferredProjectId]);
 
   useEffect(() => {
     if (!user || !token) return;
@@ -133,11 +144,7 @@ function AuthenticatedConsole() {
         setSmsConfirmations(data.smsConfirmations);
         setWebhookLogs(data.webhookLogs);
         setReceipts(data.receipts);
-        setActiveProjectId((prev) =>
-          data.projects.some((p) => p.id === prev)
-            ? prev
-            : data.projects[0]?.id || ''
-        );
+        setActiveProjectId((prev) => pickPreferredProjectId(data.projects, prev));
       } finally {
         if (!cancelled) {
           setWorkspaceLoaded(true);
@@ -148,10 +155,14 @@ function AuthenticatedConsole() {
     return () => {
       cancelled = true;
     };
-  }, [user, token, authFetch]);
+  }, [user, token, authFetch, pickPreferredProjectId]);
 
   const activeProject = useMemo(
-    () => projects.find((p) => p.id === activeProjectId) || projects[0] || null,
+    () =>
+      projects.find((p) => p.id === activeProjectId) ||
+      projects.find((p) => p.status === 'active') ||
+      projects[0] ||
+      null,
     [projects, activeProjectId]
   );
 
@@ -181,18 +192,57 @@ function AuthenticatedConsole() {
   }) => {
     const res = await callWorkspaceAction<{
       project: MerchantProject;
-      rawSecretKey: string;
+      rawSecretKey: string | null;
+      requiresMasterApproval: boolean;
     }>({
       action: 'create_project',
       ...input,
     });
     setProjects((prev) => [res.project, ...prev]);
-    setActiveProjectId(res.project.id);
+    if (res.project.status === 'active' || !activeProjectId) {
+      setActiveProjectId(res.project.id);
+    }
+    if (res.rawSecretKey) {
+      setRevealedSecret({
+        projectId: res.project.id,
+        secretKey: res.rawSecretKey,
+      });
+    } else {
+      setWorkspaceNotice(
+        `Project "${res.project.name}" submitted and awaiting Master User (Amanueal_G) approval.`
+      );
+    }
+    setActiveTab('projects');
+  };
+
+  const handleApproveProject = async (project: MerchantProject) => {
+    const res = await callWorkspaceAction<{
+      updated: MerchantProject;
+      rawSecretKey: string;
+    }>({
+      action: 'approve_project',
+      projectId: project.id,
+    });
+    setProjects((prev) =>
+      prev.map((p) => (p.id === res.updated.id ? res.updated : p))
+    );
+    setActiveProjectId(res.updated.id);
     setRevealedSecret({
-      projectId: res.project.id,
+      projectId: res.updated.id,
       secretKey: res.rawSecretKey,
     });
-    setActiveTab('projects');
+    setWorkspaceNotice(`Project "${res.updated.name}" approved and activated.`);
+  };
+
+  const handleRejectProject = async (project: MerchantProject) => {
+    const res = await callWorkspaceAction<{ updated: MerchantProject }>({
+      action: 'reject_project',
+      projectId: project.id,
+    });
+    setProjects((prev) =>
+      prev.map((p) => (p.id === res.updated.id ? res.updated : p))
+    );
+    setWorkspaceNotice(`Project "${res.updated.name}" marked as rejected.`);
   };
 
   const handleRotateKeys = async (project: MerchantProject) => {
@@ -224,6 +274,25 @@ function AuthenticatedConsole() {
     );
   };
 
+  const handleUpdateProjectWebhook = async (
+    project: MerchantProject,
+    input: { webhookUrl?: string; regenerateSecret?: boolean }
+  ) => {
+    const res = await callWorkspaceAction<{ updated: MerchantProject }>({
+      action: 'update_project_webhook',
+      projectId: project.id,
+      ...input,
+    });
+    setProjects((prev) =>
+      prev.map((p) => (p.id === res.updated.id ? res.updated : p))
+    );
+    setWorkspaceNotice(
+      input.regenerateSecret
+        ? `Webhook secret rotated for "${res.updated.name}".`
+        : `Webhook settings updated for "${res.updated.name}".`
+    );
+  };
+
   const handleDeleteProject = async (projectId: string) => {
     await callWorkspaceAction<{ ok: boolean }>({
       action: 'delete_project',
@@ -232,7 +301,11 @@ function AuthenticatedConsole() {
     const nextProjects = projects.filter((p) => p.id !== projectId);
     setProjects(nextProjects);
     if (activeProjectId === projectId) {
-      setActiveProjectId(nextProjects[0]?.id || '');
+      setActiveProjectId(
+        nextProjects.find((p) => p.status === 'active')?.id ||
+          nextProjects[0]?.id ||
+          ''
+      );
     }
   };
 
@@ -479,13 +552,13 @@ function AuthenticatedConsole() {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 xl:gap-8">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-3 xl:gap-8">
           <div className="flex items-center gap-3 sm:gap-5 xl:gap-7 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 shrink-0"
+              className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center -ml-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -560,15 +633,16 @@ function AuthenticatedConsole() {
               <button
                 type="button"
                 onClick={() => setNewPaymentOpen(true)}
-                className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[40px] px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
-                Create Payment Link
+                <span className="sm:hidden">New Link</span>
+                <span className="hidden sm:inline">Create Payment Link</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setNewProjectOpen(true)}
-                className="px-3.5 py-1.5 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[40px] px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 New Project
               </button>
@@ -618,11 +692,19 @@ function AuthenticatedConsole() {
                   aria-label="Active Project"
                   value={activeProject?.id || ''}
                   onChange={(e) => setActiveProjectId(e.target.value)}
-                  className="max-w-[220px] px-2.5 py-1 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="max-w-[240px] px-2.5 py-1 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({p.environment})
+                      {p.name} ({p.environment}
+                      {p.status === 'pending_approval'
+                        ? ' · Pending Approval'
+                        : p.status === 'rejected'
+                          ? ' · Rejected'
+                          : p.status === 'paused'
+                            ? ' · Paused'
+                            : ''}
+                      )
                     </option>
                   ))}
                 </select>
@@ -700,7 +782,7 @@ function AuthenticatedConsole() {
                         setActiveTab(item.id);
                         setMobileMenuOpen(false);
                       }}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg ${
+                      className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg ${
                         isActive
                           ? 'bg-emerald-50 text-emerald-800'
                           : 'text-slate-600 hover:bg-slate-100'
@@ -712,6 +794,21 @@ function AuthenticatedConsole() {
                   );
                 })}
               </nav>
+
+              <div className="pt-2 border-t border-slate-200 space-y-2">
+                <Link
+                  href="/mobile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 shrink-0" />
+                    Mobile Companion App
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                </Link>
+                <PWAInstallButton compact className="w-full" />
+              </div>
             </div>
 
             <div className="pt-4 border-t border-slate-200 space-y-2">
@@ -724,7 +821,7 @@ function AuthenticatedConsole() {
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign out
@@ -735,7 +832,7 @@ function AuthenticatedConsole() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 px-4 sm:px-6 lg:px-8 py-8 max-w-[1320px] w-full mx-auto">
+      <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 pb-24 md:pb-8 max-w-[1320px] w-full mx-auto">
         {workspaceNotice && (
           <div className="mb-6 p-3.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between gap-4">
             <span>{workspaceNotice}</span>
@@ -783,12 +880,16 @@ function AuthenticatedConsole() {
               <ProjectsView
                 projects={projects}
                 activeProjectId={activeProject?.id || ''}
+                isMaster={isMaster}
                 revealedSecret={revealedSecret}
                 onDismissRevealedSecret={() => setRevealedSecret(null)}
                 onSelectProject={(id) => setActiveProjectId(id)}
                 onOpenNewProject={() => setNewProjectOpen(true)}
                 onRotateKeys={handleRotateKeys}
                 onToggleStatus={handleToggleProjectStatus}
+                onApproveProject={handleApproveProject}
+                onRejectProject={handleRejectProject}
+                onUpdateWebhook={handleUpdateProjectWebhook}
                 onDeleteProject={handleDeleteProject}
               />
             )}
@@ -838,9 +939,47 @@ function AuthenticatedConsole() {
         )}
       </main>
 
+      {/* Mobile Bottom Thumb-Zone Navigation */}
+      <nav
+        aria-label="Mobile bottom tabs"
+        className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-sm border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-14">
+          {(
+            [
+              { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+              { id: 'transactions', label: 'Orders', icon: ArrowLeftRight },
+              { id: 'android', label: 'Verifier', icon: Smartphone },
+              { id: 'projects', label: 'Projects', icon: KeyRound },
+              { id: 'settings', label: 'Settings', icon: Settings },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => setActiveTab(item.id)}
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+                  isActive
+                    ? 'text-emerald-700'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
       {newProjectOpen && (
         <CreateProjectModal
           open={newProjectOpen}
+          isMaster={isMaster}
           onClose={() => setNewProjectOpen(false)}
           onCreate={handleCreateProject}
         />

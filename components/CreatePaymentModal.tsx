@@ -25,7 +25,13 @@ export function CreatePaymentModal({
   onClose,
   onCreate,
 }: CreatePaymentModalProps) {
-  const [projectId, setProjectId] = useState(activeProjectId);
+  const preferredDefaultId =
+    projects.find((p) => p.id === activeProjectId && p.status === 'active')?.id ||
+    projects.find((p) => p.status === 'active')?.id ||
+    activeProjectId ||
+    projects[0]?.id ||
+    '';
+  const [projectId, setProjectId] = useState(preferredDefaultId);
   const [amount, setAmount] = useState('1250');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -47,11 +53,28 @@ export function CreatePaymentModal({
   if (!open) return null;
 
   const selectedId =
-    projects.some((p) => p.id === projectId) ? projectId : projects[0]?.id ?? '';
+    projects.some((p) => p.id === projectId)
+      ? projectId
+      : preferredDefaultId;
+  const selectedProject = projects.find((p) => p.id === selectedId) || null;
+  const isSelectedActive = selectedProject?.status === 'active';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!selectedProject) {
+      setError('Create a project first before initializing a payment.');
+      return;
+    }
+    if (selectedProject.status === 'pending_approval') {
+      setError('This project is awaiting Master User (Amanueal_G) approval.');
+      return;
+    }
+    if (selectedProject.status !== 'active') {
+      setError('Select an active project before creating a payment link.');
+      return;
+    }
 
     const parsedAmount = Number.parseFloat(amount);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > 10_000_000) {
@@ -60,10 +83,6 @@ export function CreatePaymentModal({
     }
     if (customerName.trim().length < 1) {
       setError('Customer name is required.');
-      return;
-    }
-    if (!selectedId) {
-      setError('Create a project first before initializing a payment.');
       return;
     }
 
@@ -139,10 +158,27 @@ export function CreatePaymentModal({
             >
               {projects.map((proj) => (
                 <option key={proj.id} value={proj.id}>
-                  {proj.name} ({proj.environment.toUpperCase()} · {proj.telebirrNumber})
+                  {proj.name} ({proj.environment.toUpperCase()} · {proj.telebirrNumber}
+                  {proj.status === 'pending_approval'
+                    ? ' · Pending Approval'
+                    : proj.status === 'rejected'
+                      ? ' · Rejected'
+                      : proj.status === 'paused'
+                        ? ' · Paused'
+                        : ''}
+                  )
                 </option>
               ))}
             </select>
+            {selectedProject && !isSelectedActive && (
+              <p className="mt-2 p-2.5 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg">
+                {selectedProject.status === 'pending_approval'
+                  ? 'Awaiting Master User (Amanueal_G) approval before payment links can be created.'
+                  : selectedProject.status === 'rejected'
+                    ? 'This project was rejected by the Master Administrator.'
+                    : 'This project is paused. Activate it in Projects & Keys first.'}
+              </p>
+            )}
           </div>
 
           <div>
@@ -214,7 +250,7 @@ export function CreatePaymentModal({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !isSelectedActive}
               className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
               {submitting ? 'Creating Link...' : 'Create Payment Link'}

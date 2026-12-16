@@ -47,6 +47,7 @@ export async function PATCH(req: NextRequest) {
       typeof body.defaultWebhookUrl === 'string'
         ? body.defaultWebhookUrl
         : undefined,
+    regenerateWebhookSecret: body.regenerateWebhookSecret === true,
     autoIssueReceiptOnSmsMatch:
       typeof body.autoIssueReceiptOnSmsMatch === 'boolean'
         ? body.autoIssueReceiptOnSmsMatch

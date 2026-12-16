@@ -1,23 +1,31 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertTriangle,
   Building2,
   Check,
+  Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
+  RefreshCw,
   RotateCcw,
   Shield,
   Sliders,
+  Smartphone,
   Trash2,
   UserCheck,
   UserPlus,
   UserX,
+  Webhook,
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
+import { PWAInstallButton } from './PWAInstallButton';
+import { useGatewayApiBaseUrl } from '@/hooks/useGatewayApiBaseUrl';
 import { RECEIPT_DISCLAIMER } from '@/lib/receipts';
 import type {
   AuthUser,
@@ -54,10 +62,50 @@ function GatewaySettingsSection({
     settings?.strictAmountMatch ?? true
   );
   const [settingsSaving, setSettingsSaving] = useState(false);
+  const [regeneratingSecret, setRegeneratingSecret] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const apiBaseUrl = useGatewayApiBaseUrl();
   const [settingsFeedback, setSettingsFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  const copyEnvValue = (id: string, val: string) => {
+    void navigator.clipboard?.writeText(val);
+    setCopiedField(id);
+    window.setTimeout(() => setCopiedField(null), 1800);
+  };
+
+  const handleRegenerateWebhookSecret = async () => {
+    if (!isMaster) return;
+    setSettingsFeedback(null);
+    setRegeneratingSecret(true);
+    try {
+      const res = await authFetch('/api/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ regenerateWebhookSecret: true }),
+      });
+      const data = (await res.json()) as {
+        settings?: GatewayOrganizationSettings;
+        error?: string;
+      };
+      if (!res.ok || !data.settings) {
+        setSettingsFeedback({
+          type: 'error',
+          message: data.error || 'Could not regenerate webhook secret.',
+        });
+        return;
+      }
+      onSettingsUpdated(data.settings);
+      setSettingsFeedback({
+        type: 'success',
+        message: 'Organization Webhook Secret regenerated.',
+      });
+    } finally {
+      setRegeneratingSecret(false);
+    }
+  };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,6 +269,107 @@ function GatewaySettingsSection({
               </p>
             </div>
           </label>
+        </div>
+
+        {/* Settings -> Webhooks & Integration Env Credentials */}
+        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+          <div className="flex items-center gap-2">
+            <Webhook className="w-4 h-4 text-emerald-700" />
+            <div>
+              <p className="text-xs font-semibold text-slate-900">
+                Webhooks &amp; External App Environment Variables
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Use these values when connecting external apps (e.g. Chapa-compatible backends). Signed with HMAC-SHA256 in{' '}
+                <code className="font-mono text-slate-700">Chapa-Signature</code> &amp;{' '}
+                <code className="font-mono text-slate-700">x-chapa-signature</code>.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold font-mono text-slate-700">
+                  BG_API_BASE
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyEnvValue('settings-api-base', apiBaseUrl)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:underline"
+                >
+                  {copiedField === 'settings-api-base' ? (
+                    <>
+                      <Check className="w-3 h-3" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      Copy
+                    </>
+                  )}
+                </button>
+              </div>
+              <code className="block text-xs font-mono text-slate-900 break-all">
+                {apiBaseUrl}
+              </code>
+              <p className="text-[11px] text-slate-500">
+                Base URL without <code className="font-mono">/transaction/initialize</code> at the end.
+              </p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold font-mono text-slate-700">
+                  BG_WEBHOOK_SECRET
+                </span>
+                <div className="flex items-center gap-2.5">
+                  {settings?.defaultWebhookSecret && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyEnvValue(
+                          'settings-wh-secret',
+                          settings.defaultWebhookSecret!
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:underline"
+                    >
+                      {copiedField === 'settings-wh-secret' ? (
+                        <>
+                          <Check className="w-3 h-3" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          Copy
+                        </>
+                      )}
+                    </button>
+                  )}
+                  {isMaster && (
+                    <button
+                      type="button"
+                      disabled={regeneratingSecret}
+                      onClick={() => void handleRegenerateWebhookSecret()}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 disabled:opacity-50"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Regenerate
+                    </button>
+                  )}
+                </div>
+              </div>
+              <code className="block text-xs font-mono text-slate-900 break-all">
+                {settings?.defaultWebhookSecret || 'Generated automatically on save'}
+              </code>
+              <p className="text-[11px] text-slate-500">
+                Per-project secrets &amp; <code className="font-mono">BG_SECRET_KEY</code> are in Projects &amp; Keys.
+              </p>
+            </div>
+          </div>
         </div>
 
         <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-950 space-y-1">
@@ -977,6 +1126,36 @@ export function SettingsView({
             </div>
           </div>
         )}
+      </section>
+
+      {/* Section 3b: Mobile Companion & PWA */}
+      <section
+        aria-label="Mobile companion app and installation"
+        className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-2.5">
+            <Smartphone className="w-4 h-4 text-emerald-700 mt-0.5 shrink-0" />
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Mobile Companion App &amp; PWA
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Launch the touch-first Telebirr collector &amp; SMS verifier on your phone, or install BirrGate directly to your home screen.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <PWAInstallButton />
+            <Link
+              href="/mobile"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
+            >
+              <span>Open Mobile Companion</span>
+              <ExternalLink className="w-4 h-4 shrink-0" />
+            </Link>
+          </div>
+        </div>
       </section>
 
       {/* Section 4: Reset & Recovery */}

@@ -90,10 +90,26 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  loadWorkspaceState();
+  const state = loadWorkspaceState();
   const store = getMemoryStore();
 
   if (hasValidPairing) {
+    const pairedProject = state.projects.find(
+      (p) => p.androidPairingCode === pairingCode
+    );
+    if (pairedProject && pairedProject.status !== 'active') {
+      return NextResponse.json(
+        {
+          status: 'failed',
+          message:
+            pairedProject.status === 'pending_approval'
+              ? 'Project is awaiting Master User approval.'
+              : 'Project is not active.',
+        },
+        { status: 403 }
+      );
+    }
+
     const existingList = store.incomingSms.get(pairingCode) ?? [];
     const receiptId = `rcpt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     const nextList = [

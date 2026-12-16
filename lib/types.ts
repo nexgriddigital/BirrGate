@@ -1,6 +1,6 @@
 export type GatewayEnvironment = 'test' | 'live';
 
-export type ProjectStatus = 'active' | 'paused';
+export type ProjectStatus = 'active' | 'paused' | 'pending_approval' | 'rejected';
 
 export type TransactionStatus =
   | 'awaiting_payment'
@@ -28,12 +28,18 @@ export interface MerchantProject {
   telebirrNumber: string;
   telebirrAccountName: string;
   webhookUrl?: string;
+  webhookSecret?: string;
   returnUrl?: string;
   publicKey: string;
   secretKeyPrefix: string;
   secretKeyHash: string;
   androidPairingCode: string;
   status: ProjectStatus;
+  createdByName?: string;
+  createdByUsername?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -56,6 +62,7 @@ export interface TransactionRecord {
   parsedSmsAmount?: number;
   status: TransactionStatus;
   webhookStatus: WebhookDeliveryStatus;
+  webhookTargetUrl?: string;
   returnUrl?: string;
   checkoutToken?: string;
   createdAt: string;
@@ -160,6 +167,7 @@ export interface GatewayOrganizationSettings {
   defaultSettlementCurrency: 'ETB';
   defaultReturnUrl?: string;
   defaultWebhookUrl?: string;
+  defaultWebhookSecret?: string;
   autoIssueReceiptOnSmsMatch: boolean;
   strictAmountMatch: boolean;
   allowPublicSignup: false;

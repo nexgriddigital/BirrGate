@@ -10,6 +10,11 @@ import {
   isSafePublicHttpUrl,
   signCheckoutToken,
 } from '@/lib/server-gateway';
+import {
+  findWorkspaceProjectBySecretKey,
+  registerApiInitializedTransaction,
+} from '@/lib/workspace-server';
+import { getGatewaySettings } from '@/lib/auth-server';
 import type { CheckoutSessionRecord, TransactionRecord } from '@/lib/types';
 
 export async function POST(req: NextRequest) {
@@ -22,6 +27,20 @@ export async function POST(req: NextRequest) {
           'Invalid or missing Secret API Key. Pass Authorization: Bearer BG-SECK_TEST-... or BG-SECK_LIVE-...',
       },
       { status: 401 }
+    );
+  }
+
+  const matchedProject = await findWorkspaceProjectBySecretKey(secretKey);
+  if (matchedProject && matchedProject.status !== 'active') {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message:
+          matchedProject.status === 'pending_approval'
+            ? 'Project is awaiting Master User (Amanueal_G) approval.'
+            : 'Project is paused or rejected and cannot initialize payments.',
+      },
+      { status: 403 }
     );
   }
 
@@ -72,30 +91,52 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const returnUrl = typeof body.return_url === 'string' ? body.return_url.trim().slice(0, 300) : '';
-  if (returnUrl && !isSafePublicHttpUrl(returnUrl)) {
+  const settings = getGatewaySettings();
+  const rawReturnUrl =
+    typeof body.return_url === 'string'
+      ? body.return_url.trim().slice(0, 300)
+      : matchedProject?.returnUrl || settings.defaultReturnUrl || '';
+  if (rawReturnUrl && !isSafePublicHttpUrl(rawReturnUrl)) {
     return NextResponse.json(
       { status: 'failed', message: 'return_url must be a valid public http/https URL.' },
       { status: 400 }
     );
   }
 
+  const rawCallbackUrl =
+    typeof body.callback_url === 'string'
+      ? body.callback_url.trim().slice(0, 300)
+      : typeof body.webhook_url === 'string'
+        ? body.webhook_url.trim().slice(0, 300)
+        : '';
+  if (rawCallbackUrl && !isSafePublicHttpUrl(rawCallbackUrl)) {
+    return NextResponse.json(
+      { status: 'failed', message: 'callback_url must be a valid public http/https URL.' },
+      { status: 400 }
+    );
+  }
+
   const telebirrNumberRaw =
-    typeof body.telebirr_number === 'string' && isValidEthiopianPhone(body.telebirr_number)
+    matchedProject?.telebirrNumber ||
+    (typeof body.telebirr_number === 'string' && isValidEthiopianPhone(body.telebirr_number)
       ? body.telebirr_number.replace(/[\s-]/g, '')
-      : '0911245890';
+      : '0911245890');
   const telebirrName =
-    typeof body.telebirr_name === 'string' && body.telebirr_name.trim().length >= 2
+    matchedProject?.telebirrAccountName ||
+    (typeof body.telebirr_name === 'string' && body.telebirr_name.trim().length >= 2
       ? body.telebirr_name.trim().slice(0, 100)
-      : 'Merchant Telebirr Account';
+      : 'Merchant Telebirr Account');
   const projectId =
-    typeof body.project_id === 'string' && /^[a-zA-Z0-9_\-]{4,128}$/.test(body.project_id)
+    matchedProject?.id ||
+    (typeof body.project_id === 'string' && /^[a-zA-Z0-9_\-]{4,128}$/.test(body.project_id)
       ? body.project_id
-      : 'proj_api_gateway';
+      : 'proj_api_gateway');
   const projectName =
-    typeof body.project_name === 'string' && body.project_name.trim().length >= 2
+    matchedProject?.name ||
+    (typeof body.project_name === 'string' && body.project_name.trim().length >= 2
       ? body.project_name.trim().slice(0, 80)
-      : 'API Integrated Project';
+      : 'API Integrated Project');
+  const ownerId = matchedProject?.ownerId || 'api_merchant';
 
   const customization =
     body.customization && typeof body.customization === 'object'
@@ -104,18 +145,21 @@ export async function POST(req: NextRequest) {
   const description =
     typeof customization.description === 'string'
       ? customization.description.trim().slice(0, 200)
-      : typeof body.description === 'string'
-        ? body.description.trim().slice(0, 200)
-        : undefined;
+      : typeof customization.title === 'string'
+        ? customization.title.trim().slice(0, 200)
+        : typeof body.description === 'string'
+          ? body.description.trim().slice(0, 200)
+          : undefined;
 
-  const environment = secretKey.includes('_LIVE-') ? 'live' : 'test';
+  const environment =
+    matchedProject?.environment || (secretKey.includes('_LIVE-') ? 'live' : 'test');
   const txRef = providedTxRef || generateTxRef('bg_tx');
   const amount = Math.round(rawAmount * 100) / 100;
   const nowIso = new Date().toISOString();
 
   const session: CheckoutSessionRecord = {
     txRef,
-    ownerId: 'api_merchant',
+    ownerId,
     projectId,
     projectName,
     environment,
@@ -125,14 +169,15 @@ export async function POST(req: NextRequest) {
     merchantTelebirrName: telebirrName,
     description,
     status: 'awaiting_payment',
-    returnUrl: returnUrl || undefined,
+    returnUrl: rawReturnUrl || undefined,
     createdAt: nowIso,
     updatedAt: nowIso,
   };
 
+  const signedToken = signCheckoutToken(session);
   const txRecord: TransactionRecord = {
     txRef,
-    ownerId: 'api_merchant',
+    ownerId,
     projectId,
     projectName,
     environment,
@@ -145,17 +190,22 @@ export async function POST(req: NextRequest) {
     description,
     status: 'awaiting_payment',
     webhookStatus: 'none',
-    returnUrl: returnUrl || undefined,
+    webhookTargetUrl: rawCallbackUrl || undefined,
+    returnUrl: rawReturnUrl || undefined,
+    checkoutToken: signedToken,
     createdAt: nowIso,
     updatedAt: nowIso,
   };
 
-  const store = getMemoryStore();
-  store.sessions.set(txRef, session);
-  store.transactions.set(txRef, txRecord);
+  if (matchedProject) {
+    registerApiInitializedTransaction(txRecord, session);
+  } else {
+    const store = getMemoryStore();
+    store.sessions.set(txRef, session);
+    store.transactions.set(txRef, txRecord);
+  }
 
   const origin = req.nextUrl.origin || process.env.APP_URL || 'http://localhost:3000';
-  const signedToken = signCheckoutToken(session);
   const checkoutUrl = `${origin}/pay/${txRef}?session=${encodeURIComponent(signedToken)}`;
 
   return NextResponse.json(

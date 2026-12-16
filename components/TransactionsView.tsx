@@ -203,97 +203,172 @@ export function TransactionsView({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                  <th className="py-3 px-6">Transaction Ref</th>
-                  <th className="py-3 px-4">Receipt No.</th>
-                  <th className="py-3 px-4">Customer</th>
-                  <th className="py-3 px-4">Project</th>
-                  <th className="py-3 px-4">Telebirr Ref</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Amount (ETB)</th>
-                  <th className="py-3 px-6 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 text-sm">
-                {filtered.map((tx) => {
-                  const receipt = receiptByTxRef.get(tx.txRef);
-                  return (
-                    <tr key={tx.txRef} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-6">
+          <>
+            {/* Mobile Stacked Transaction Cards */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {filtered.map((tx) => {
+                const receipt = receiptByTxRef.get(tx.txRef);
+                return (
+                  <div key={tx.txRef} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate">
+                          {tx.customerName}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate mt-0.5">
+                          {tx.projectName} · <span className="font-mono">{tx.txRef}</span>
+                        </p>
+                      </div>
+                      <p className="font-mono tabular-nums text-sm font-semibold text-slate-900 whitespace-nowrap shrink-0">
+                        {formatEtb(tx.amount)} ETB
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <TransactionStatusText status={tx.status} />
+                      <div className="flex items-center gap-2 font-mono text-slate-600">
+                        {tx.telebirrRefNumber && <span>Ref {tx.telebirrRefNumber}</span>}
+                        {tx.status === 'paid' && receipt && (
+                          <span className="text-emerald-800 font-semibold">
+                            {receipt.receiptNumber}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onSelectTx(tx)}
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg"
+                      >
+                        Details
+                      </button>
+                      {tx.status === 'paid' && (
                         <button
                           type="button"
-                          onClick={() => onSelectTx(tx)}
-                          className="font-mono text-xs text-slate-900 hover:text-emerald-700 hover:underline text-left"
+                          onClick={() => onOpenReceipt(tx)}
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg"
                         >
-                          {tx.txRef}
+                          <Receipt className="w-3.5 h-3.5" />
+                          Receipt
                         </button>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        {tx.status === 'paid' && receipt ? (
-                          <button
-                            type="button"
-                            onClick={() => onOpenReceipt(tx)}
-                            className="inline-flex items-center gap-1 font-mono text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md hover:bg-emerald-100 transition-colors"
-                          >
-                            <Receipt className="w-3 h-3" />
-                            {receipt.receiptNumber}
-                          </button>
-                        ) : (
-                          <span className="text-xs text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
-                        {tx.customerName}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                        {tx.projectName}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-800">
-                        {tx.telebirrRefNumber || '—'}
-                      </td>
-                      <td className="py-3 px-4">
-                        <TransactionStatusText status={tx.status} />
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                        {formatEtb(tx.amount)}
-                      </td>
-                      <td className="py-3 px-6 text-right whitespace-nowrap space-x-3">
-                        {tx.status === 'paid' && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenReceipt(tx)}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-emerald-700 hover:underline"
-                          >
-                            <Receipt className="w-3.5 h-3.5" />
-                            Receipt
-                          </button>
-                        )}
-                        {tx.status === 'submitted_for_confirmation' && (
-                          <button
-                            type="button"
-                            onClick={() => onSendToAndroidVerifier(tx)}
-                            className="text-xs font-medium text-amber-700 hover:underline"
-                          >
-                            Verify SMS
-                          </button>
-                        )}
-                        <Link
-                          href={getCheckoutPath(tx)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                      )}
+                      {tx.status === 'submitted_for_confirmation' && (
+                        <button
+                          type="button"
+                          onClick={() => onSendToAndroidVerifier(tx)}
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg"
                         >
-                          Checkout
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          Verify SMS
+                        </button>
+                      )}
+                      <Link
+                        href={getCheckoutPath(tx)}
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1 px-3 text-xs font-medium text-emerald-700 bg-white border border-slate-200 rounded-lg"
+                      >
+                        Checkout
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Ledger Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                    <th className="py-3 px-6">Transaction Ref</th>
+                    <th className="py-3 px-4">Receipt No.</th>
+                    <th className="py-3 px-4">Customer</th>
+                    <th className="py-3 px-4">Project</th>
+                    <th className="py-3 px-4">Telebirr Ref</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Amount (ETB)</th>
+                    <th className="py-3 px-6 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-sm">
+                  {filtered.map((tx) => {
+                    const receipt = receiptByTxRef.get(tx.txRef);
+                    return (
+                      <tr key={tx.txRef} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-6">
+                          <button
+                            type="button"
+                            onClick={() => onSelectTx(tx)}
+                            className="font-mono text-xs text-slate-900 hover:text-emerald-700 hover:underline text-left"
+                          >
+                            {tx.txRef}
+                          </button>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {tx.status === 'paid' && receipt ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenReceipt(tx)}
+                              className="inline-flex items-center gap-1 font-mono text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md hover:bg-emerald-100 transition-colors"
+                            >
+                              <Receipt className="w-3 h-3" />
+                              {receipt.receiptNumber}
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
+                          {tx.customerName}
+                        </td>
+                        <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                          {tx.projectName}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-xs text-slate-800">
+                          {tx.telebirrRefNumber || '—'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <TransactionStatusText status={tx.status} />
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
+                          {formatEtb(tx.amount)}
+                        </td>
+                        <td className="py-3 px-6 text-right whitespace-nowrap space-x-3">
+                          {tx.status === 'paid' && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenReceipt(tx)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-emerald-700 hover:underline"
+                            >
+                              <Receipt className="w-3.5 h-3.5" />
+                              Receipt
+                            </button>
+                          )}
+                          {tx.status === 'submitted_for_confirmation' && (
+                            <button
+                              type="button"
+                              onClick={() => onSendToAndroidVerifier(tx)}
+                              className="text-xs font-medium text-amber-700 hover:underline"
+                            >
+                              Verify SMS
+                            </button>
+                          )}
+                          <Link
+                            href={getCheckoutPath(tx)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                          >
+                            Checkout
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -308,7 +383,7 @@ export function TransactionsView({
             if (e.target === e.currentTarget) onSelectTx(null);
           }}
         >
-          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 p-6 overflow-y-auto space-y-6">
+          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 p-5 sm:p-6 overflow-y-auto overscroll-contain space-y-6">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">
               <div>
                 <p className="text-xs text-slate-500">Transaction Detail</p>
@@ -323,7 +398,7 @@ export function TransactionsView({
                 type="button"
                 onClick={() => onSelectTx(null)}
                 aria-label="Close transaction detail"
-                className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -405,7 +480,7 @@ export function TransactionsView({
                       onOpenReceipt(selectedTx);
                       onSelectTx(null);
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors"
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     Reopen Receipt Animation
@@ -414,7 +489,7 @@ export function TransactionsView({
                     <button
                       type="button"
                       onClick={() => downloadReceiptPdf(selectedReceipt)}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors"
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download PDF
@@ -425,7 +500,7 @@ export function TransactionsView({
                         onOpenReceipt(selectedTx);
                         onSelectTx(null);
                       }}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors"
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       Print Receipt
@@ -446,7 +521,7 @@ export function TransactionsView({
               <button
                 type="button"
                 onClick={() => copyCheckoutUrl(selectedTx)}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
               >
                 {copied ? (
                   <Check className="w-4 h-4 text-emerald-700" />
@@ -458,7 +533,7 @@ export function TransactionsView({
 
               <Link
                 href={getCheckoutPath(selectedTx)}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
               >
                 Open Hosted Checkout
                 <ArrowUpRight className="w-4 h-4" />
@@ -471,7 +546,7 @@ export function TransactionsView({
                     onSendToAndroidVerifier(selectedTx);
                     onSelectTx(null);
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg transition-colors"
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg transition-colors"
                 >
                   Simulate Android SMS Match
                 </button>

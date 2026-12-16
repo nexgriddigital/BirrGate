@@ -4,6 +4,7 @@ import {
   generateProjectKeys,
   generateTxRef,
   generateProjectId,
+  generateWebhookSecret,
   isValidEthiopianPhone,
   isValidGatewaySecretKeyFormat,
 } from './api-keys';
@@ -15,11 +16,17 @@ test('generates valid Chapa-style test and live Telebirr key bundles', async () 
   assert.equal(isValidGatewaySecretKeyFormat(testKeys.secretKey), true);
   assert.equal(testKeys.secretKeyHash.length, 64);
   assert.ok(testKeys.androidPairingCode.startsWith('BG-ANDR-'));
+  assert.match(testKeys.webhookSecret, /^BG-WHSEC-[a-f0-9]{32}$/);
 
   const liveKeys = await generateProjectKeys('live');
   assert.ok(liveKeys.publicKey.startsWith('BG-PUBK_LIVE-'));
   assert.ok(liveKeys.secretKey.startsWith('BG-SECK_LIVE-'));
   assert.equal(isValidGatewaySecretKeyFormat(liveKeys.secretKey), true);
+  assert.match(liveKeys.webhookSecret, /^BG-WHSEC-[a-f0-9]{32}$/);
+
+  const standaloneWh = generateWebhookSecret();
+  assert.match(standaloneWh, /^BG-WHSEC-[a-f0-9]{32}$/);
+  assert.notEqual(standaloneWh, liveKeys.webhookSecret);
 });
 
 test('generates unique valid txRefs and project slugs', () => {

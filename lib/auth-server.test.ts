@@ -17,15 +17,28 @@ import {
   resetGatewaySettingsByMaster,
   resetNonMasterUsersByMaster,
   revokeUserTokens,
+  toPublicUser,
   updateGatewaySettingsByMaster,
   updateUserByMaster,
   verifySessionToken,
 } from './auth-server';
 import {
+  approveWorkspaceProject,
+  confirmWorkspaceSms,
+  createWorkspacePayment,
   createWorkspaceProject,
+  findWorkspaceProjectBySecretKey,
   loadWorkspaceState,
+  registerApiInitializedTransaction,
+  rejectWorkspaceProject,
   resetWorkspaceState,
+  resetWorkspaceStoreCacheForTests,
+  rotateWorkspaceProjectKeys,
+  syncPublicCheckoutSubmission,
+  toggleWorkspaceProjectStatus,
+  updateWorkspaceProjectWebhook,
 } from './workspace-server';
+import { getGatewaySettings } from './auth-server';
 
 function setupIsolatedDataDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'birrgate-auth-test-'));
@@ -263,4 +276,287 @@ test('only master user Amanueal_G can reset gateway settings, users, and workspa
     resetAuthStoreCacheForTests();
   }
 });
+
+test('operator-created projects require Master User (Amanueal_G) approval and survive store restarts', async () => {
+  const dir = setupIsolatedDataDir();
+  try {
+    resetWorkspaceStoreCacheForTests();
+    resetWorkspaceState();
+
+    const masterLogin = authenticateWithCredentials('Amanueal_G', 'Amanueal8@eth');
+    assert.equal(masterLogin.ok, true);
+    if (!masterLogin.ok) return;
+    const masterRecord = verifySessionToken(masterLogin.token);
+    assert.ok(masterRecord);
+    if (!masterRecord) return;
+
+    const opCreated = createUserByMaster(masterRecord, {
+      name: 'Dawit Bekele',
+      username: 'dawit_op',
+      password: 'OperatorPass!88',
+      role: 'operator',
+    });
+    assert.equal(opCreated.ok, true);
+    if (!opCreated.ok) return;
+
+    const opLogin = authenticateWithCredentials('dawit_op', 'OperatorPass!88');
+    assert.equal(opLogin.ok, true);
+    if (!opLogin.ok) return;
+    const opRecord = verifySessionToken(opLogin.token);
+    assert.ok(opRecord);
+    if (!opRecord) return;
+
+    // Operator creates a project -> must start in pending_approval with no rawSecretKey
+    const createdProj = await createWorkspaceProject(opCreated.user, {
+      name: 'Dawit Electronics',
+      environment: 'live',
+      telebirrNumber: '0911223344',
+      telebirrAccountName: 'Dawit Electronics PLC',
+    });
+    assert.equal(createdProj.requiresMasterApproval, true);
+    assert.equal(createdProj.rawSecretKey, null);
+    assert.equal(createdProj.project.status, 'pending_approval');
+    assert.equal(createdProj.project.createdByUsername, 'dawit_op');
+
+    // Payments, SMS verification, key rotation, and manual activation must be blocked while pending
+    assert.throws(
+      () =>
+        createWorkspacePayment(opCreated.user, {
+          projectId: createdProj.project.id,
+          amount: 250,
+          customerName: 'Abebe',
+        }),
+      /awaiting Master User/
+    );
+    assert.throws(
+      () =>
+        confirmWorkspaceSms(opCreated.user, {
+          projectId: createdProj.project.id,
+          smsText:
+            'Dear Customer, You have received ETB 250.00 from Abebe on 15/12/2026 12:00:00. Your transaction number is ABC12345.',
+        }),
+      /approved and active/
+    );
+    await assert.rejects(
+      () => rotateWorkspaceProjectKeys(createdProj.project.id),
+      /approved by the Master User/
+    );
+    assert.throws(
+      () => toggleWorkspaceProjectStatus(createdProj.project.id, 'active'),
+      /requires Master User/
+    );
+
+    // Non-master operator cannot approve or reject their own or others' projects
+    await assert.rejects(
+      () => approveWorkspaceProject(opCreated.user, createdProj.project.id),
+      /Only the Master User/
+    );
+    assert.throws(
+      () => rejectWorkspaceProject(opCreated.user, createdProj.project.id, 'Self reject'),
+      /Only the Master User/
+    );
+
+    // Simulate full server restart by clearing both in-memory store caches
+    resetAuthStoreCacheForTests();
+    resetWorkspaceStoreCacheForTests();
+
+    // Operator session token, operator account, and pending project must all survive restart
+    const verifiedAfterRestart = verifySessionToken(opLogin.token);
+    assert.ok(verifiedAfterRestart);
+    assert.equal(verifiedAfterRestart?.username, 'dawit_op');
+
+    const opLoginAfterRestart = authenticateWithCredentials('dawit_op', 'OperatorPass!88');
+    assert.equal(opLoginAfterRestart.ok, true);
+
+    const workspaceAfterRestart = loadWorkspaceState();
+    assert.equal(workspaceAfterRestart.projects.length, 1);
+    assert.equal(workspaceAfterRestart.projects[0]?.id, createdProj.project.id);
+    assert.equal(workspaceAfterRestart.projects[0]?.status, 'pending_approval');
+
+    // Master approves project -> becomes active, returns rawSecretKey, unlocks payment creation
+    const approved = await approveWorkspaceProject(
+      toPublicUser(masterRecord),
+      createdProj.project.id
+    );
+    assert.equal(approved.updated.status, 'active');
+    assert.equal(approved.updated.approvedBy, MASTER_USERNAME);
+    assert.ok(approved.rawSecretKey.startsWith('BG-SECK_LIVE-'));
+
+    const payment = createWorkspacePayment(opCreated.user, {
+      projectId: createdProj.project.id,
+      amount: 450,
+      customerName: 'Meron Kebede',
+    });
+    assert.equal(payment.status, 'awaiting_payment');
+
+    // Operator creates a second project and Master rejects it
+    const secondProj = await createWorkspaceProject(opCreated.user, {
+      name: 'Unverified Kiosk',
+      environment: 'test',
+      telebirrNumber: '0922334455',
+      telebirrAccountName: 'Kiosk',
+    });
+    const rejected = rejectWorkspaceProject(
+      toPublicUser(masterRecord),
+      secondProj.project.id,
+      'Missing merchant verification'
+    );
+    assert.equal(rejected.status, 'rejected');
+    assert.equal(rejected.rejectionReason, 'Missing merchant verification');
+  } finally {
+    resetWorkspaceState();
+    resetWorkspaceStoreCacheForTests();
+    fs.rmSync(dir, { recursive: true, force: true });
+    delete process.env.BIRRGATE_DATA_DIR;
+    resetAuthStoreCacheForTests();
+  }
+});
+
+test('webhook secrets, project webhook configuration, and API-initialized transactions work end-to-end', async () => {
+  const dir = setupIsolatedDataDir();
+  try {
+    resetWorkspaceStoreCacheForTests();
+    resetWorkspaceState();
+
+    const masterLogin = authenticateWithCredentials('Amanueal_G', 'Amanueal8@eth');
+    assert.equal(masterLogin.ok, true);
+    if (!masterLogin.ok) return;
+    const masterRecord = verifySessionToken(masterLogin.token);
+    assert.ok(masterRecord);
+    if (!masterRecord) return;
+
+    // Default gateway settings should automatically include BG-WHSEC- secret
+    const initialSettings = getGatewaySettings();
+    assert.match(initialSettings.defaultWebhookSecret || '', /^BG-WHSEC-[a-f0-9]{32}$/);
+
+    // Master can regenerate organization webhook secret
+    const rotatedSettings = updateGatewaySettingsByMaster(masterRecord, {
+      defaultWebhookUrl: 'https://tradevault.example/api/payments/webhook',
+      regenerateWebhookSecret: true,
+    });
+    assert.equal(rotatedSettings.ok, true);
+    if (!rotatedSettings.ok) return;
+    assert.match(rotatedSettings.settings.defaultWebhookSecret || '', /^BG-WHSEC-[a-f0-9]{32}$/);
+    assert.notEqual(
+      rotatedSettings.settings.defaultWebhookSecret,
+      initialSettings.defaultWebhookSecret
+    );
+
+    // Master creates an active project -> receives secret key & webhookSecret
+    const createdProj = await createWorkspaceProject(toPublicUser(masterRecord), {
+      name: 'TradeVault Journal',
+      environment: 'live',
+      telebirrNumber: '0911223344',
+      telebirrAccountName: 'TradeVault PLC',
+    });
+    assert.ok(createdProj.rawSecretKey);
+    assert.match(createdProj.project.webhookSecret || '', /^BG-WHSEC-[a-f0-9]{32}$/);
+
+    // findWorkspaceProjectBySecretKey resolves the project by raw BG_SECRET_KEY
+    const found = await findWorkspaceProjectBySecretKey(createdProj.rawSecretKey!);
+    assert.ok(found);
+    assert.equal(found?.id, createdProj.project.id);
+    assert.equal(await findWorkspaceProjectBySecretKey('BG-SECK_LIVE-nonexistent00000000'), null);
+
+    // Register webhook URL & rotate per-project webhook secret
+    const updatedHook = updateWorkspaceProjectWebhook(createdProj.project.id, {
+      webhookUrl: 'https://journal.example/api/payments/webhook',
+      regenerateSecret: true,
+    });
+    assert.equal(updatedHook.webhookUrl, 'https://journal.example/api/payments/webhook');
+    assert.match(updatedHook.webhookSecret || '', /^BG-WHSEC-[a-f0-9]{32}$/);
+    assert.notEqual(updatedHook.webhookSecret, createdProj.project.webhookSecret);
+
+    assert.throws(
+      () =>
+        updateWorkspaceProjectWebhook(createdProj.project.id, {
+          webhookUrl: 'http://127.0.0.1/internal',
+        }),
+      /valid public http\/https URL/
+    );
+
+    // Pending operator project cannot configure webhooks until approved
+    const opCreated = createUserByMaster(masterRecord, {
+      name: 'Web Operator',
+      username: 'web_op',
+      password: 'OperatorPass!77',
+      role: 'operator',
+    });
+    assert.equal(opCreated.ok, true);
+    if (!opCreated.ok) return;
+    const pendingProj = await createWorkspaceProject(opCreated.user, {
+      name: 'Pending App',
+      environment: 'test',
+      telebirrNumber: '0922334455',
+      telebirrAccountName: 'Pending PLC',
+    });
+    assert.throws(
+      () =>
+        updateWorkspaceProjectWebhook(pendingProj.project.id, {
+          webhookUrl: 'https://pending.example/webhook',
+        }),
+      /approved by the Master User/
+    );
+
+    // API-initialized transaction is persisted and triggers webhook log on SMS confirmation
+    const nowIso = new Date().toISOString();
+    const apiTxRef = 'tv_order_1234567890123456';
+    registerApiInitializedTransaction(
+      {
+        txRef: apiTxRef,
+        ownerId: createdProj.project.ownerId,
+        projectId: createdProj.project.id,
+        projectName: createdProj.project.name,
+        environment: 'live',
+        amount: 1,
+        currency: 'ETB',
+        telebirrPayToNumber: createdProj.project.telebirrNumber,
+        telebirrPayToName: createdProj.project.telebirrAccountName,
+        customerName: 'Samuel Girma',
+        status: 'awaiting_payment',
+        webhookStatus: 'none',
+        webhookTargetUrl: 'https://override.example/api/payments/webhook',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+      {
+        txRef: apiTxRef,
+        ownerId: createdProj.project.ownerId,
+        projectId: createdProj.project.id,
+        projectName: createdProj.project.name,
+        environment: 'live',
+        amount: 1,
+        currency: 'ETB',
+        merchantTelebirrNumber: createdProj.project.telebirrNumber,
+        merchantTelebirrName: createdProj.project.telebirrAccountName,
+        status: 'awaiting_payment',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }
+    );
+
+    // Customer submits Telebirr Ref on hosted checkout -> then Android SMS confirms it
+    syncPublicCheckoutSubmission(apiTxRef, 'TV99887766', nowIso);
+
+    const smsResult = confirmWorkspaceSms(toPublicUser(masterRecord), {
+      projectId: createdProj.project.id,
+      smsText:
+        'Dear Customer, You have received ETB 1.00 from Samuel Girma on 16/12/2026 10:00:00. Your transaction number is TV99887766.',
+    });
+    assert.equal(smsResult.updatedTransaction?.status, 'paid');
+    assert.ok(smsResult.webhookLog);
+    assert.equal(
+      smsResult.webhookLog?.targetUrl,
+      'https://override.example/api/payments/webhook'
+    );
+    assert.equal(smsResult.webhookLog?.event, 'charge.success');
+  } finally {
+    resetWorkspaceState();
+    resetWorkspaceStoreCacheForTests();
+    fs.rmSync(dir, { recursive: true, force: true });
+    delete process.env.BIRRGATE_DATA_DIR;
+    resetAuthStoreCacheForTests();
+  }
+});
+
 
