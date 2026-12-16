@@ -3,6 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { NextRequest } from 'next/server';
 import { generateWebhookSecret } from './api-keys';
+import {
+  enqueueKvWrite,
+  flushKvKey,
+  isDatabasePersistenceEnabled,
+  readKvJson,
+  seedKvJsonIfAbsent,
+} from './db-persistence';
 import { extractBearerToken, isSafePublicHttpUrl } from './server-gateway';
 import type {
   AuthUser,
@@ -33,9 +40,13 @@ interface AuthStoreState {
   settings: GatewayOrganizationSettings;
 }
 
+const AUTH_STATE_KV_KEY = 'auth_state';
+const SESSION_SECRET_KV_KEY = 'session_secret';
+
 declare global {
   var __birrgateAuthStore: AuthStoreState | undefined;
   var __birrgateAuthSecret: string | undefined;
+  var __birrgateAuthHydratedPromise: Promise<void> | undefined;
 }
 
 function getAuthStorePath(): string {
@@ -157,7 +168,7 @@ function ensureMasterIntegrity(state: AuthStoreState): AuthStoreState {
   return state;
 }
 
-function persistAuthState(state: AuthStoreState): void {
+function persistAuthStateToFile(state: AuthStoreState): void {
   const filePath = getAuthStorePath();
   const dir = path.dirname(filePath);
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
@@ -174,6 +185,13 @@ function persistAuthState(state: AuthStoreState): void {
     } catch {
       // ignore cleanup error
     }
+  }
+}
+
+function persistAuthState(state: AuthStoreState): void {
+  persistAuthStateToFile(state);
+  if (isDatabasePersistenceEnabled()) {
+    void enqueueKvWrite(AUTH_STATE_KV_KEY, state);
   }
 }
 
@@ -220,8 +238,78 @@ function loadAuthState(): AuthStoreState {
   return initial;
 }
 
+export async function ensureAuthStoreReady(): Promise<void> {
+  if (!isDatabasePersistenceEnabled()) {
+    loadAuthState();
+    getSessionSecret();
+    return;
+  }
+
+  if (!globalThis.__birrgateAuthHydratedPromise) {
+    globalThis.__birrgateAuthHydratedPromise = (async () => {
+      const envSecret =
+        process.env.AUTH_SESSION_SECRET || process.env.GATEWAY_SIGNING_SECRET;
+      if (!envSecret || envSecret.length < 16) {
+        const localSecret = getSessionSecret();
+        const persistedSecret = await seedKvJsonIfAbsent<{ secret: string }>(
+          SESSION_SECRET_KV_KEY,
+          { secret: localSecret }
+        );
+        if (persistedSecret?.secret && persistedSecret.secret.length >= 32) {
+          globalThis.__birrgateAuthSecret = persistedSecret.secret;
+        }
+      }
+
+      const existingDbState = await readKvJson<Partial<AuthStoreState>>(AUTH_STATE_KV_KEY);
+      if (
+        existingDbState &&
+        Array.isArray(existingDbState.users) &&
+        existingDbState.settings
+      ) {
+        const normalized = ensureMasterIntegrity({
+          users: existingDbState.users,
+          settings: existingDbState.settings,
+        });
+        globalThis.__birrgateAuthStore = normalized;
+        persistAuthStateToFile(normalized);
+        return;
+      }
+
+      const filePath = getAuthStorePath();
+      const seedCandidate =
+        tryReadAuthFile(filePath) ||
+        tryReadAuthFile(`${filePath}.bak`) ||
+        createInitialAuthState();
+      const seeded = await seedKvJsonIfAbsent<AuthStoreState>(
+        AUTH_STATE_KV_KEY,
+        seedCandidate
+      );
+      const normalized = ensureMasterIntegrity({
+        users: Array.isArray(seeded?.users) ? seeded.users : seedCandidate.users,
+        settings: seeded?.settings || seedCandidate.settings,
+      });
+      globalThis.__birrgateAuthStore = normalized;
+      persistAuthStateToFile(normalized);
+    })().catch((err) => {
+      globalThis.__birrgateAuthHydratedPromise = undefined;
+      console.error(
+        '[BirrGate DB] Failed hydrating auth store:',
+        err instanceof Error ? err.message : err
+      );
+    });
+  }
+
+  await globalThis.__birrgateAuthHydratedPromise;
+}
+
+export async function flushAuthPersistence(): Promise<void> {
+  await flushKvKey(AUTH_STATE_KV_KEY);
+}
+
 export function resetAuthStoreCacheForTests(): void {
   globalThis.__birrgateAuthStore = undefined;
+  globalThis.__birrgateAuthSecret = undefined;
+  globalThis.__birrgateAuthHydratedPromise = undefined;
 }
 
 export function toPublicUser(user: StoredUserRecord): AuthUser {

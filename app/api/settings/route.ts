@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  ensureAuthStoreReady,
+  flushAuthPersistence,
   getGatewaySettings,
   isMasterUser,
   requireAuthenticatedRequest,
@@ -7,6 +9,7 @@ import {
 } from '@/lib/auth-server';
 
 export async function GET(req: NextRequest) {
+  await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
@@ -16,6 +19,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
@@ -62,5 +66,6 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: res.error }, { status: res.status });
   }
 
+  await flushAuthPersistence();
   return NextResponse.json({ settings: res.settings });
 }

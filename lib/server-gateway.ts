@@ -1,20 +1,92 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  isDatabasePersistenceEnabled,
+  seedKvJsonIfAbsent,
+} from './db-persistence';
 import type {
   CheckoutSessionRecord,
   ReceiptRecord,
   TransactionRecord,
 } from './types';
 
-let fallbackSecret: string | null = null;
+const GATEWAY_SIGNING_SECRET_KV_KEY = 'gateway_signing_secret';
+
+declare global {
+  var __birrgateGatewaySigningSecret: string | undefined;
+  var __birrgateGatewaySecretReadyPromise: Promise<void> | undefined;
+}
+
+function getGatewaySecretPath(): string {
+  const baseDir = process.env.BIRRGATE_DATA_DIR
+    ? path.resolve(process.env.BIRRGATE_DATA_DIR)
+    : path.resolve(process.cwd(), '.data');
+  return path.join(baseDir, '.gateway-signing-secret');
+}
 
 function getSigningSecret(): string {
-  if (process.env.GATEWAY_SIGNING_SECRET && process.env.GATEWAY_SIGNING_SECRET.length >= 16) {
+  if (
+    process.env.GATEWAY_SIGNING_SECRET &&
+    process.env.GATEWAY_SIGNING_SECRET.length >= 16
+  ) {
     return process.env.GATEWAY_SIGNING_SECRET;
   }
-  if (!fallbackSecret) {
-    fallbackSecret = crypto.randomBytes(32).toString('hex');
+  if (!globalThis.__birrgateGatewaySigningSecret) {
+    const secretPath = getGatewaySecretPath();
+    try {
+      if (fs.existsSync(secretPath)) {
+        const stored = fs.readFileSync(secretPath, 'utf8').trim();
+        if (stored.length >= 32) {
+          globalThis.__birrgateGatewaySigningSecret = stored;
+          return stored;
+        }
+      }
+    } catch {
+      // ignore secret read error
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    globalThis.__birrgateGatewaySigningSecret = generated;
+    try {
+      fs.mkdirSync(path.dirname(secretPath), { recursive: true });
+      fs.writeFileSync(secretPath, generated, { encoding: 'utf8', mode: 0o600 });
+    } catch {
+      // keep memory secret if filesystem is read-only
+    }
   }
-  return fallbackSecret;
+  return globalThis.__birrgateGatewaySigningSecret;
+}
+
+export async function ensureGatewaySecretsReady(): Promise<void> {
+  if (
+    process.env.GATEWAY_SIGNING_SECRET &&
+    process.env.GATEWAY_SIGNING_SECRET.length >= 16
+  ) {
+    return;
+  }
+  if (!isDatabasePersistenceEnabled()) {
+    getSigningSecret();
+    return;
+  }
+  if (!globalThis.__birrgateGatewaySecretReadyPromise) {
+    globalThis.__birrgateGatewaySecretReadyPromise = (async () => {
+      const candidate = getSigningSecret();
+      const persisted = await seedKvJsonIfAbsent<{ secret: string }>(
+        GATEWAY_SIGNING_SECRET_KV_KEY,
+        { secret: candidate }
+      );
+      if (persisted?.secret && persisted.secret.length >= 32) {
+        globalThis.__birrgateGatewaySigningSecret = persisted.secret;
+      }
+    })().catch((err) => {
+      globalThis.__birrgateGatewaySecretReadyPromise = undefined;
+      console.error(
+        '[BirrGate DB] Failed hydrating gateway signing secret:',
+        err instanceof Error ? err.message : err
+      );
+    });
+  }
+  await globalThis.__birrgateGatewaySecretReadyPromise;
 }
 
 export function isValidTxRefParam(txRef: string): boolean {

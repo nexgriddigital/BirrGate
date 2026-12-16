@@ -1,16 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isValidGatewaySecretKeyFormat } from '@/lib/api-keys';
+import { ensureAuthStoreReady } from '@/lib/auth-server';
 import {
+  ensureGatewaySecretsReady,
   extractBearerToken,
   getMemoryStore,
   isValidTxRefParam,
 } from '@/lib/server-gateway';
-import { loadWorkspaceState } from '@/lib/workspace-server';
+import { ensureWorkspaceStoreReady, loadWorkspaceState } from '@/lib/workspace-server';
 
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ txRef: string }> }
 ) {
+  await Promise.all([
+    ensureAuthStoreReady(),
+    ensureWorkspaceStoreReady(),
+    ensureGatewaySecretsReady(),
+  ]);
   const secretKey = extractBearerToken(req.headers.get('authorization'));
   if (!secretKey || !isValidGatewaySecretKeyFormat(secretKey)) {
     return NextResponse.json(

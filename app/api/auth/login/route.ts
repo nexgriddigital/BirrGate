@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   authenticateWithCredentials,
+  ensureAuthStoreReady,
   getGatewaySettings,
 } from '@/lib/auth-server';
 
 export async function POST(req: NextRequest) {
+  await ensureAuthStoreReady();
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;

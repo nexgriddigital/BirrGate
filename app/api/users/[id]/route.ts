@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   deleteUserByMaster,
+  ensureAuthStoreReady,
+  flushAuthPersistence,
   isMasterUser,
   requireAuthenticatedRequest,
   updateUserByMaster,
@@ -10,6 +12,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
@@ -47,6 +50,7 @@ export async function PATCH(
     return NextResponse.json({ error: res.error }, { status: res.status });
   }
 
+  await flushAuthPersistence();
   return NextResponse.json({ user: res.user });
 }
 
@@ -54,6 +58,7 @@ export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
@@ -71,5 +76,6 @@ export async function DELETE(
     return NextResponse.json({ error: res.error }, { status: res.status });
   }
 
+  await flushAuthPersistence();
   return NextResponse.json({ ok: true });
 }

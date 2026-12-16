@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { normalizeTelebirrRef } from '@/lib/telebirr-parser';
 import {
+  ensureGatewaySecretsReady,
   getMemoryStore,
   isSafePublicHttpUrl,
   isValidTxRefParam,
@@ -8,6 +9,8 @@ import {
   verifyCheckoutToken,
 } from '@/lib/server-gateway';
 import {
+  ensureWorkspaceStoreReady,
+  flushWorkspacePersistence,
   loadWorkspaceState,
   syncPublicCheckoutSubmission,
 } from '@/lib/workspace-server';
@@ -17,6 +20,10 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ txRef: string }> }
 ) {
+  await Promise.all([
+    ensureWorkspaceStoreReady(),
+    ensureGatewaySecretsReady(),
+  ]);
   const { txRef } = await context.params;
   if (!isValidTxRefParam(txRef)) {
     return NextResponse.json({ error: 'Invalid txRef' }, { status: 400 });
@@ -49,6 +56,10 @@ export async function PUT(
   req: NextRequest,
   context: { params: Promise<{ txRef: string }> }
 ) {
+  await Promise.all([
+    ensureWorkspaceStoreReady(),
+    ensureGatewaySecretsReady(),
+  ]);
   const { txRef } = await context.params;
   if (!isValidTxRefParam(txRef) || txRef.length < 16) {
     return NextResponse.json({ error: 'Invalid txRef' }, { status: 400 });
@@ -137,6 +148,10 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ txRef: string }> }
 ) {
+  await Promise.all([
+    ensureWorkspaceStoreReady(),
+    ensureGatewaySecretsReady(),
+  ]);
   const { txRef } = await context.params;
   if (!isValidTxRefParam(txRef)) {
     return NextResponse.json({ error: 'Invalid txRef' }, { status: 400 });
@@ -201,6 +216,7 @@ export async function POST(
   }
 
   syncPublicCheckoutSubmission(txRef, normalized, nowIso);
+  await flushWorkspacePersistence();
 
   return NextResponse.json({ session: updated });
 }

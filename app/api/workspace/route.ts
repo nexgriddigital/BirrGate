@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  ensureAuthStoreReady,
   isMasterUser,
   requireAuthenticatedRequest,
   toPublicUser,
 } from '@/lib/auth-server';
+import { ensureGatewaySecretsReady } from '@/lib/server-gateway';
 import {
   approveWorkspaceProject,
   claimWorkspaceProjectSecret,
@@ -12,6 +14,8 @@ import {
   createWorkspaceProject,
   deleteWorkspaceProject,
   ensureWorkspaceReceipt,
+  ensureWorkspaceStoreReady,
+  flushWorkspacePersistence,
   getWorkspaceSnapshotForUser,
   rejectWorkspaceProject,
   rotateWorkspaceProjectKeys,
@@ -20,6 +24,11 @@ import {
 } from '@/lib/workspace-server';
 
 export async function GET(req: NextRequest) {
+  await Promise.all([
+    ensureAuthStoreReady(),
+    ensureWorkspaceStoreReady(),
+    ensureGatewaySecretsReady(),
+  ]);
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
@@ -31,6 +40,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  await Promise.all([
+    ensureAuthStoreReady(),
+    ensureWorkspaceStoreReady(),
+    ensureGatewaySecretsReady(),
+  ]);
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
@@ -63,6 +77,7 @@ export async function POST(req: NextRequest) {
           returnUrl:
             typeof body.returnUrl === 'string' ? body.returnUrl : undefined,
         });
+        await flushWorkspacePersistence();
         return NextResponse.json(res, { status: 201 });
       }
 
@@ -76,6 +91,7 @@ export async function POST(req: NextRequest) {
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
         const res = await approveWorkspaceProject(publicActor, projectId);
+        await flushWorkspacePersistence();
         return NextResponse.json(res);
       }
 
@@ -91,6 +107,7 @@ export async function POST(req: NextRequest) {
         const reason =
           typeof body.reason === 'string' ? body.reason : undefined;
         const updated = rejectWorkspaceProject(publicActor, projectId, reason);
+        await flushWorkspacePersistence();
         return NextResponse.json({ updated });
       }
 
@@ -98,6 +115,7 @@ export async function POST(req: NextRequest) {
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
         const res = claimWorkspaceProjectSecret(publicActor, projectId);
+        await flushWorkspacePersistence();
         return NextResponse.json(res);
       }
 
@@ -114,6 +132,7 @@ export async function POST(req: NextRequest) {
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
         const res = await rotateWorkspaceProjectKeys(publicActor, projectId);
+        await flushWorkspacePersistence();
         return NextResponse.json(res);
       }
 
@@ -135,6 +154,7 @@ export async function POST(req: NextRequest) {
           projectId,
           status
         );
+        await flushWorkspacePersistence();
         return NextResponse.json({ updated });
       }
 
@@ -146,6 +166,7 @@ export async function POST(req: NextRequest) {
             typeof body.webhookUrl === 'string' ? body.webhookUrl : undefined,
           regenerateSecret: body.regenerateSecret === true,
         });
+        await flushWorkspacePersistence();
         return NextResponse.json({ updated });
       }
 
@@ -153,6 +174,7 @@ export async function POST(req: NextRequest) {
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
         deleteWorkspaceProject(publicActor, projectId);
+        await flushWorkspacePersistence();
         return NextResponse.json({ ok: true });
       }
 
@@ -171,6 +193,7 @@ export async function POST(req: NextRequest) {
           returnUrl:
             typeof body.returnUrl === 'string' ? body.returnUrl : undefined,
         });
+        await flushWorkspacePersistence();
         return NextResponse.json({ transaction }, { status: 201 });
       }
 
@@ -185,12 +208,14 @@ export async function POST(req: NextRequest) {
               ? body.verificationSource
               : 'android_sms',
         });
+        await flushWorkspacePersistence();
         return NextResponse.json(outcome);
       }
 
       case 'ensure_receipt': {
         const txRef = typeof body.txRef === 'string' ? body.txRef : '';
         const receipt = ensureWorkspaceReceipt(txRef);
+        await flushWorkspacePersistence();
         return NextResponse.json({ receipt });
       }
 

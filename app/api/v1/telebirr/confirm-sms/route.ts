@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isValidGatewaySecretKeyFormat } from '@/lib/api-keys';
+import { ensureAuthStoreReady } from '@/lib/auth-server';
 import {
+  ensureGatewaySecretsReady,
   extractBearerToken,
   getMemoryStore,
 } from '@/lib/server-gateway';
@@ -14,13 +16,21 @@ import {
   issueVerifiedReceipt,
 } from '@/lib/receipts';
 import {
+  ensureWorkspaceStoreReady,
+  flushWorkspacePersistence,
   loadWorkspaceState,
+  persistIncomingSmsQueue,
   syncExternalSmsUpdate,
 } from '@/lib/workspace-server';
 
 const PAIRING_CODE_PATTERN = /^BG-ANDR-[A-Z0-9]{8,32}$/;
 
 export async function GET(req: NextRequest) {
+  await Promise.all([
+    ensureAuthStoreReady(),
+    ensureWorkspaceStoreReady(),
+    ensureGatewaySecretsReady(),
+  ]);
   const pairingCode = req.headers.get('x-android-pairing-code')?.trim() || '';
   if (!PAIRING_CODE_PATTERN.test(pairingCode)) {
     return NextResponse.json(
@@ -38,6 +48,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  await Promise.all([
+    ensureAuthStoreReady(),
+    ensureWorkspaceStoreReady(),
+    ensureGatewaySecretsReady(),
+  ]);
   const secretKey = extractBearerToken(req.headers.get('authorization'));
   const pairingCode = req.headers.get('x-android-pairing-code')?.trim() || '';
 
@@ -124,6 +139,7 @@ export async function POST(req: NextRequest) {
       ...existingList,
     ].slice(0, 50);
     store.incomingSms.set(pairingCode, nextList);
+    persistIncomingSmsQueue();
   }
 
   const extraCandidates: MatchCandidateTransaction[] = Array.isArray(body.candidates)
@@ -194,6 +210,8 @@ export async function POST(req: NextRequest) {
 
     syncExternalSmsUpdate(match.matchedTxRef);
   }
+
+  await flushWorkspacePersistence();
 
   return NextResponse.json({
     status: match.matchStatus === 'matched' ? 'confirmed' : match.matchStatus,

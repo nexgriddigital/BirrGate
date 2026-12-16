@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   changeOwnPassword,
+  ensureAuthStoreReady,
+  flushAuthPersistence,
   requireAuthenticatedRequest,
 } from '@/lib/auth-server';
 
 export async function POST(req: NextRequest) {
+  await ensureAuthStoreReady();
   const user = requireAuthenticatedRequest(req);
   if (!user) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
@@ -26,5 +29,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: res.error }, { status: res.status });
   }
 
+  await flushAuthPersistence();
   return NextResponse.json({ ok: true, token: res.token });
 }

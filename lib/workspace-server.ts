@@ -17,7 +17,15 @@ import {
   getMemoryStore,
   isSafePublicHttpUrl,
   signCheckoutToken,
+  type IncomingAndroidSms,
 } from './server-gateway';
+import {
+  enqueueKvWrite,
+  flushKvKey,
+  isDatabasePersistenceEnabled,
+  readKvJson,
+  seedKvJsonIfAbsent,
+} from './db-persistence';
 import { getGatewaySettings, MASTER_USERNAME } from './auth-server';
 import { matchPaymentWithSms, parseTelebirrSms } from './telebirr-parser';
 import type {
@@ -41,8 +49,12 @@ export interface WorkspaceState {
   pendingSecretReveals?: Record<string, string>;
 }
 
+const WORKSPACE_STATE_KV_KEY = 'workspace_state';
+const INCOMING_SMS_KV_KEY = 'incoming_sms';
+
 declare global {
   var __birrgateWorkspaceStore: WorkspaceState | undefined;
+  var __birrgateWorkspaceHydratedPromise: Promise<void> | undefined;
 }
 
 function getWorkspacePath(): string {
@@ -52,7 +64,14 @@ function getWorkspacePath(): string {
   return path.join(baseDir, 'birrgate-workspace.json');
 }
 
-function persistWorkspace(state: WorkspaceState): void {
+function getIncomingSmsPath(): string {
+  const baseDir = process.env.BIRRGATE_DATA_DIR
+    ? path.resolve(process.env.BIRRGATE_DATA_DIR)
+    : path.resolve(process.cwd(), '.data');
+  return path.join(baseDir, 'birrgate-incoming-sms.json');
+}
+
+function persistWorkspaceToFile(state: WorkspaceState): void {
   const filePath = getWorkspacePath();
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   const bakPath = `${filePath}.bak`;
@@ -68,6 +87,34 @@ function persistWorkspace(state: WorkspaceState): void {
     } catch {
       // ignore cleanup error
     }
+  }
+}
+
+function persistWorkspace(state: WorkspaceState): void {
+  persistWorkspaceToFile(state);
+  if (isDatabasePersistenceEnabled()) {
+    void enqueueKvWrite(WORKSPACE_STATE_KV_KEY, state);
+  }
+}
+
+export function persistIncomingSmsQueue(): void {
+  const mem = getMemoryStore();
+  const serialized: Record<string, IncomingAndroidSms[]> = {};
+  for (const [pairingCode, list] of mem.incomingSms.entries()) {
+    serialized[pairingCode] = list;
+  }
+  const filePath = getIncomingSmsPath();
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(serialized, null, 2), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch {
+    // ignore file write errors
+  }
+  if (isDatabasePersistenceEnabled()) {
+    void enqueueKvWrite(INCOMING_SMS_KV_KEY, serialized);
   }
 }
 
@@ -168,8 +215,115 @@ export function loadWorkspaceState(): WorkspaceState {
   return initial;
 }
 
+function normalizeWorkspacePayload(
+  parsed: Partial<WorkspaceState> | null | undefined
+): WorkspaceState | null {
+  if (!parsed || !Array.isArray(parsed.projects)) return null;
+  return {
+    projects: parsed.projects,
+    transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+    smsConfirmations: Array.isArray(parsed.smsConfirmations)
+      ? parsed.smsConfirmations
+      : [],
+    webhookLogs: Array.isArray(parsed.webhookLogs) ? parsed.webhookLogs : [],
+    receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
+    pendingSecretReveals:
+      parsed.pendingSecretReveals &&
+      typeof parsed.pendingSecretReveals === 'object'
+        ? parsed.pendingSecretReveals
+        : {},
+  };
+}
+
+function hydrateIncomingSmsFromObject(
+  obj: Record<string, IncomingAndroidSms[]> | null | undefined
+): void {
+  if (!obj || typeof obj !== 'object') return;
+  const mem = getMemoryStore();
+  for (const [pairingCode, list] of Object.entries(obj)) {
+    if (Array.isArray(list) && !mem.incomingSms.has(pairingCode)) {
+      mem.incomingSms.set(pairingCode, list);
+    }
+  }
+}
+
+export async function ensureWorkspaceStoreReady(): Promise<void> {
+  if (!isDatabasePersistenceEnabled()) {
+    loadWorkspaceState();
+    try {
+      const smsPath = getIncomingSmsPath();
+      if (fs.existsSync(smsPath)) {
+        const raw = fs.readFileSync(smsPath, 'utf8');
+        if (raw.trim()) {
+          hydrateIncomingSmsFromObject(
+            JSON.parse(raw) as Record<string, IncomingAndroidSms[]>
+          );
+        }
+      }
+    } catch {
+      // ignore local incoming sms read error
+    }
+    return;
+  }
+
+  if (!globalThis.__birrgateWorkspaceHydratedPromise) {
+    globalThis.__birrgateWorkspaceHydratedPromise = (async () => {
+      const existingDb = await readKvJson<Partial<WorkspaceState>>(
+        WORKSPACE_STATE_KV_KEY
+      );
+      const normalizedDb = normalizeWorkspacePayload(existingDb);
+      if (normalizedDb) {
+        globalThis.__birrgateWorkspaceStore = normalizedDb;
+        syncWorkspaceToMemoryStore(normalizedDb);
+        persistWorkspaceToFile(normalizedDb);
+      } else {
+        const filePath = getWorkspacePath();
+        const seedCandidate: WorkspaceState =
+          tryReadWorkspaceFile(filePath) ||
+          tryReadWorkspaceFile(`${filePath}.bak`) || {
+            projects: [],
+            transactions: [],
+            smsConfirmations: [],
+            webhookLogs: [],
+            receipts: [],
+            pendingSecretReveals: {},
+          };
+        const seeded = await seedKvJsonIfAbsent<WorkspaceState>(
+          WORKSPACE_STATE_KV_KEY,
+          seedCandidate
+        );
+        const normalized = normalizeWorkspacePayload(seeded) ?? seedCandidate;
+        globalThis.__birrgateWorkspaceStore = normalized;
+        syncWorkspaceToMemoryStore(normalized);
+        persistWorkspaceToFile(normalized);
+      }
+
+      const incomingObj = await readKvJson<Record<string, IncomingAndroidSms[]>>(
+        INCOMING_SMS_KV_KEY
+      );
+      hydrateIncomingSmsFromObject(incomingObj);
+    })().catch((err) => {
+      globalThis.__birrgateWorkspaceHydratedPromise = undefined;
+      console.error(
+        '[BirrGate DB] Failed hydrating workspace store:',
+        err instanceof Error ? err.message : err
+      );
+    });
+  }
+
+  await globalThis.__birrgateWorkspaceHydratedPromise;
+}
+
+export async function flushWorkspacePersistence(): Promise<void> {
+  await Promise.all([
+    flushKvKey(WORKSPACE_STATE_KV_KEY),
+    flushKvKey(INCOMING_SMS_KV_KEY),
+  ]);
+}
+
 export function resetWorkspaceStoreCacheForTests(): void {
   globalThis.__birrgateWorkspaceStore = undefined;
+  globalThis.__birrgateWorkspaceHydratedPromise = undefined;
 }
 
 function buildSignedWebhookBody(
@@ -1120,6 +1274,7 @@ export function resetWorkspaceState(): WorkspaceState {
   mem.receipts.clear();
 
   persistWorkspace(empty);
+  persistIncomingSmsQueue();
   return empty;
 }
 

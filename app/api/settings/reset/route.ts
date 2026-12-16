@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  ensureAuthStoreReady,
+  flushAuthPersistence,
   isMasterUser,
   requireAuthenticatedRequest,
   resetGatewaySettingsByMaster,
   resetNonMasterUsersByMaster,
 } from '@/lib/auth-server';
-import { resetWorkspaceState } from '@/lib/workspace-server';
+import {
+  ensureWorkspaceStoreReady,
+  flushWorkspacePersistence,
+  resetWorkspaceState,
+} from '@/lib/workspace-server';
 
 type ResetScope = 'gateway_settings' | 'workspace_data' | 'full_reset';
 
@@ -21,6 +27,7 @@ function parseResetScope(value: unknown): ResetScope | null {
 }
 
 export async function POST(req: NextRequest) {
+  await Promise.all([ensureAuthStoreReady(), ensureWorkspaceStoreReady()]);
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
     return NextResponse.json(
@@ -64,11 +71,13 @@ export async function POST(req: NextRequest) {
     if (!res.ok) {
       return NextResponse.json({ error: res.error }, { status: res.status });
     }
+    await flushAuthPersistence();
     return NextResponse.json({ ok: true, scope, settings: res.settings });
   }
 
   if (scope === 'workspace_data') {
     const workspace = resetWorkspaceState();
+    await flushWorkspacePersistence();
     return NextResponse.json({ ok: true, scope, workspace });
   }
 
@@ -89,6 +98,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  await Promise.all([flushAuthPersistence(), flushWorkspacePersistence()]);
   return NextResponse.json({
     ok: true,
     scope,

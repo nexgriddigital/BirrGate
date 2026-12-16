@@ -5,19 +5,27 @@ import {
   isValidGatewaySecretKeyFormat,
 } from '@/lib/api-keys';
 import {
+  ensureGatewaySecretsReady,
   extractBearerToken,
   getMemoryStore,
   isSafePublicHttpUrl,
   signCheckoutToken,
 } from '@/lib/server-gateway';
 import {
+  ensureWorkspaceStoreReady,
   findWorkspaceProjectBySecretKey,
+  flushWorkspacePersistence,
   registerApiInitializedTransaction,
 } from '@/lib/workspace-server';
-import { getGatewaySettings } from '@/lib/auth-server';
+import { ensureAuthStoreReady, getGatewaySettings } from '@/lib/auth-server';
 import type { CheckoutSessionRecord, TransactionRecord } from '@/lib/types';
 
 export async function POST(req: NextRequest) {
+  await Promise.all([
+    ensureAuthStoreReady(),
+    ensureWorkspaceStoreReady(),
+    ensureGatewaySecretsReady(),
+  ]);
   const secretKey = extractBearerToken(req.headers.get('authorization'));
   if (!secretKey || !isValidGatewaySecretKeyFormat(secretKey)) {
     return NextResponse.json(
@@ -199,6 +207,7 @@ export async function POST(req: NextRequest) {
 
   if (matchedProject) {
     registerApiInitializedTransaction(txRecord, session);
+    await flushWorkspacePersistence();
   } else {
     const store = getMemoryStore();
     store.sessions.set(txRef, session);
