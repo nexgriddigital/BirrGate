@@ -202,14 +202,18 @@ function AuthenticatedConsole() {
     if (res.project.status === 'active' || !activeProjectId) {
       setActiveProjectId(res.project.id);
     }
-    if (res.rawSecretKey) {
+    if (
+      typeof res.rawSecretKey === 'string' &&
+      res.rawSecretKey.startsWith('BG-SECK_')
+    ) {
       setRevealedSecret({
         projectId: res.project.id,
         secretKey: res.rawSecretKey,
       });
     } else {
+      setRevealedSecret(null);
       setWorkspaceNotice(
-        `Project "${res.project.name}" submitted and awaiting Master User (Amanueal_G) approval.`
+        `Project "${res.project.name}" submitted and awaiting Master User (Amanueal_G) approval. Your Secret API Key (BG_SECRET_KEY) and Pairing Code will unlock once Amanueal_G approves it.`
       );
     }
     setActiveTab('projects');
@@ -227,10 +231,15 @@ function AuthenticatedConsole() {
       prev.map((p) => (p.id === res.updated.id ? res.updated : p))
     );
     setActiveProjectId(res.updated.id);
-    setRevealedSecret({
-      projectId: res.updated.id,
-      secretKey: res.rawSecretKey,
-    });
+    if (
+      typeof res.rawSecretKey === 'string' &&
+      res.rawSecretKey.startsWith('BG-SECK_')
+    ) {
+      setRevealedSecret({
+        projectId: res.updated.id,
+        secretKey: res.rawSecretKey,
+      });
+    }
     setWorkspaceNotice(`Project "${res.updated.name}" approved and activated.`);
   };
 
@@ -245,6 +254,27 @@ function AuthenticatedConsole() {
     setWorkspaceNotice(`Project "${res.updated.name}" marked as rejected.`);
   };
 
+  const handleClaimProjectSecret = async (project: MerchantProject) => {
+    const res = await callWorkspaceAction<{ secretKey: string }>({
+      action: 'claim_project_secret',
+      projectId: project.id,
+    });
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === project.id ? { ...p, secretRevealAvailable: false } : p
+      )
+    );
+    if (
+      typeof res.secretKey === 'string' &&
+      res.secretKey.startsWith('BG-SECK_')
+    ) {
+      setRevealedSecret({
+        projectId: project.id,
+        secretKey: res.secretKey,
+      });
+    }
+  };
+
   const handleRotateKeys = async (project: MerchantProject) => {
     const res = await callWorkspaceAction<{
       updated: MerchantProject;
@@ -256,10 +286,15 @@ function AuthenticatedConsole() {
     setProjects((prev) =>
       prev.map((p) => (p.id === res.updated.id ? res.updated : p))
     );
-    setRevealedSecret({
-      projectId: res.updated.id,
-      secretKey: res.rawSecretKey,
-    });
+    if (
+      typeof res.rawSecretKey === 'string' &&
+      res.rawSecretKey.startsWith('BG-SECK_')
+    ) {
+      setRevealedSecret({
+        projectId: res.updated.id,
+        secretKey: res.rawSecretKey,
+      });
+    }
   };
 
   const handleToggleProjectStatus = async (project: MerchantProject) => {
@@ -889,6 +924,7 @@ function AuthenticatedConsole() {
                 onToggleStatus={handleToggleProjectStatus}
                 onApproveProject={handleApproveProject}
                 onRejectProject={handleRejectProject}
+                onClaimSecret={handleClaimProjectSecret}
                 onUpdateWebhook={handleUpdateProjectWebhook}
                 onDeleteProject={handleDeleteProject}
               />

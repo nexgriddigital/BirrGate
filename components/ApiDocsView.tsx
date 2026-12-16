@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Check, Copy, KeyRound, Send } from 'lucide-react';
+import { copyTextSafely } from '@/lib/clipboard';
 import { useGatewayApiBaseUrl } from '@/hooks/useGatewayApiBaseUrl';
 import type { MerchantProject } from '@/lib/types';
 
@@ -23,10 +24,12 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const apiBaseUrl = useGatewayApiBaseUrl();
 
-  const copyField = (id: string, value: string) => {
-    void navigator.clipboard?.writeText(value);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1800);
+  const copyField = async (id: string, value: string | null | undefined) => {
+    const ok = await copyTextSafely(value);
+    if (ok) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1800);
+    }
   };
 
   const curlExample = `curl -X POST ${apiBaseUrl}/transaction/initialize \\

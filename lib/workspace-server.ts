@@ -38,6 +38,7 @@ export interface WorkspaceState {
   smsConfirmations: SmsConfirmationRecord[];
   webhookLogs: WebhookLogRecord[];
   receipts: ReceiptRecord[];
+  pendingSecretReveals?: Record<string, string>;
 }
 
 declare global {
@@ -85,6 +86,11 @@ function tryReadWorkspaceFile(filePath: string): WorkspaceState | null {
           : [],
         webhookLogs: Array.isArray(parsed.webhookLogs) ? parsed.webhookLogs : [],
         receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
+        pendingSecretReveals:
+          parsed.pendingSecretReveals &&
+          typeof parsed.pendingSecretReveals === 'object'
+            ? parsed.pendingSecretReveals
+            : {},
       };
     }
   } catch {
@@ -155,6 +161,7 @@ export function loadWorkspaceState(): WorkspaceState {
     smsConfirmations: [],
     webhookLogs: [],
     receipts: [],
+    pendingSecretReveals: {},
   };
   globalThis.__birrgateWorkspaceStore = initial;
   persistWorkspace(initial);
@@ -425,8 +432,20 @@ export function getWorkspaceSnapshotForUser(_user: AuthUser): WorkspaceState {
     persistWorkspace(state);
   }
 
+  const pendingReveals = state.pendingSecretReveals || {};
+  const projectsForClient = state.projects.map((p) => {
+    const canClaimSecret =
+      p.status === 'active' &&
+      Boolean(pendingReveals[p.id]) &&
+      (p.ownerId === _user.id || _user.role === 'master');
+    return {
+      ...p,
+      secretRevealAvailable: canClaimSecret,
+    };
+  });
+
   return {
-    projects: state.projects,
+    projects: projectsForClient,
     transactions: state.transactions,
     smsConfirmations: state.smsConfirmations,
     webhookLogs: state.webhookLogs,
@@ -546,8 +565,56 @@ export async function approveWorkspaceProject(
   };
 
   state.projects = state.projects.map((p) => (p.id === projectId ? updated : p));
+  if (target.ownerId !== actor.id) {
+    state.pendingSecretReveals = {
+      ...(state.pendingSecretReveals || {}),
+      [projectId]: bundle.secretKey,
+    };
+  }
   persistWorkspace(state);
-  return { updated, rawSecretKey: bundle.secretKey };
+  return {
+    updated: {
+      ...updated,
+      secretRevealAvailable: target.ownerId !== actor.id,
+    },
+    rawSecretKey: bundle.secretKey,
+  };
+}
+
+export function claimWorkspaceProjectSecret(
+  actor: AuthUser,
+  projectId: string
+): { secretKey: string } {
+  const state = loadWorkspaceState();
+  const target = state.projects.find((p) => p.id === projectId);
+  if (!target) {
+    throw new Error('Project not found.');
+  }
+  if (target.status !== 'active') {
+    throw new Error(
+      'Project must be approved by the Master User (Amanueal_G) before revealing the secret key.'
+    );
+  }
+  const isMasterActor =
+    actor.role === 'master' && actor.username === MASTER_USERNAME;
+  if (!isMasterActor && target.ownerId !== actor.id) {
+    throw new Error(
+      'Only the project creator or Master User (Amanueal_G) can reveal this secret key.'
+    );
+  }
+  const pending = state.pendingSecretReveals?.[projectId];
+  if (!pending) {
+    throw new Error(
+      'One-time secret key has already been revealed. Ask the Master User (Amanueal_G) to rotate keys if you need a new one.'
+    );
+  }
+
+  const nextReveals = { ...(state.pendingSecretReveals || {}) };
+  delete nextReveals[projectId];
+  state.pendingSecretReveals = nextReveals;
+  persistWorkspace(state);
+
+  return { secretKey: pending };
 }
 
 export function rejectWorkspaceProject(
@@ -579,8 +646,13 @@ export function rejectWorkspaceProject(
 }
 
 export async function rotateWorkspaceProjectKeys(
+  actor: AuthUser,
   projectId: string
 ): Promise<{ updated: MerchantProject; rawSecretKey: string }> {
+  if (actor.role !== 'master' || actor.username !== MASTER_USERNAME) {
+    throw new Error('Only the Master User (Amanueal_G) can rotate project API keys.');
+  }
+
   const state = loadWorkspaceState();
   const target = state.projects.find((p) => p.id === projectId);
   if (!target) {
@@ -602,11 +674,17 @@ export async function rotateWorkspaceProjectKeys(
   };
 
   state.projects = state.projects.map((p) => (p.id === projectId ? updated : p));
+  if (state.pendingSecretReveals?.[projectId]) {
+    const nextReveals = { ...state.pendingSecretReveals };
+    delete nextReveals[projectId];
+    state.pendingSecretReveals = nextReveals;
+  }
   persistWorkspace(state);
   return { updated, rawSecretKey: bundle.secretKey };
 }
 
 export function updateWorkspaceProjectWebhook(
+  actor: AuthUser,
   projectId: string,
   input: { webhookUrl?: string; regenerateSecret?: boolean }
 ): MerchantProject {
@@ -617,6 +695,13 @@ export function updateWorkspaceProjectWebhook(
   }
   if (target.status === 'pending_approval' || target.status === 'rejected') {
     throw new Error('Project must be approved by the Master User (Amanueal_G) before configuring webhooks.');
+  }
+  const isMasterActor =
+    actor.role === 'master' && actor.username === MASTER_USERNAME;
+  if (!isMasterActor && target.ownerId !== actor.id) {
+    throw new Error(
+      'Only the project owner or Master User (Amanueal_G) can configure project webhooks.'
+    );
   }
 
   let nextWebhookUrl = target.webhookUrl;
@@ -669,9 +754,14 @@ export function registerApiInitializedTransaction(
 }
 
 export function toggleWorkspaceProjectStatus(
+  actor: AuthUser,
   projectId: string,
   status: 'active' | 'paused'
 ): MerchantProject {
+  if (actor.role !== 'master' || actor.username !== MASTER_USERNAME) {
+    throw new Error('Only the Master User (Amanueal_G) can pause or activate projects.');
+  }
+
   const state = loadWorkspaceState();
   const target = state.projects.find((p) => p.id === projectId);
   if (!target) {
@@ -690,9 +780,30 @@ export function toggleWorkspaceProjectStatus(
   return updated;
 }
 
-export function deleteWorkspaceProject(projectId: string): void {
+export function deleteWorkspaceProject(actor: AuthUser, projectId: string): void {
   const state = loadWorkspaceState();
+  const target = state.projects.find((p) => p.id === projectId);
+  if (!target) {
+    throw new Error('Project not found.');
+  }
+  const isMasterActor =
+    actor.role === 'master' && actor.username === MASTER_USERNAME;
+  const canWithdrawOwnUnapproved =
+    target.ownerId === actor.id &&
+    (target.status === 'pending_approval' || target.status === 'rejected');
+
+  if (!isMasterActor && !canWithdrawOwnUnapproved) {
+    throw new Error(
+      'Master User (Amanueal_G) permission is required to delete approved projects.'
+    );
+  }
+
   state.projects = state.projects.filter((p) => p.id !== projectId);
+  if (state.pendingSecretReveals?.[projectId]) {
+    const nextReveals = { ...state.pendingSecretReveals };
+    delete nextReveals[projectId];
+    state.pendingSecretReveals = nextReveals;
+  }
   persistWorkspace(state);
 }
 
@@ -998,6 +1109,7 @@ export function resetWorkspaceState(): WorkspaceState {
     smsConfirmations: [],
     webhookLogs: [],
     receipts: [],
+    pendingSecretReveals: {},
   };
 
   globalThis.__birrgateWorkspaceStore = empty;

@@ -40,6 +40,7 @@ export interface MerchantProject {
   approvedBy?: string;
   approvedAt?: string;
   rejectionReason?: string;
+  secretRevealAvailable?: boolean;
   createdAt: string;
   updatedAt: string;
 }

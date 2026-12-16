@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Check, Copy, ExternalLink, Receipt, Smartphone } from 'lucide-react';
+import { copyTextSafely } from '@/lib/clipboard';
 import { parseTelebirrSms } from '@/lib/telebirr-parser';
 import { formatEtb } from '@/lib/api-keys';
 import { SmsMatchStatusText } from './StatusIndicator';
@@ -412,10 +413,12 @@ val request = Request.Builder()
           </div>
           <button
             type="button"
-            onClick={() => {
-              void navigator.clipboard?.writeText(kotlinSnippet);
-              setCopiedKotlin(true);
-              setTimeout(() => setCopiedKotlin(false), 1800);
+            onClick={async () => {
+              const ok = await copyTextSafely(kotlinSnippet);
+              if (ok) {
+                setCopiedKotlin(true);
+                setTimeout(() => setCopiedKotlin(false), 1800);
+              }
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
           >

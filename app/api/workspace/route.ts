@@ -6,6 +6,7 @@ import {
 } from '@/lib/auth-server';
 import {
   approveWorkspaceProject,
+  claimWorkspaceProjectSecret,
   confirmWorkspaceSms,
   createWorkspacePayment,
   createWorkspaceProject,
@@ -93,25 +94,54 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ updated });
       }
 
-      case 'rotate_keys': {
+      case 'claim_project_secret': {
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
-        const res = await rotateWorkspaceProjectKeys(projectId);
+        const res = claimWorkspaceProjectSecret(publicActor, projectId);
+        return NextResponse.json(res);
+      }
+
+      case 'rotate_keys': {
+        if (!isMasterUser(actor)) {
+          return NextResponse.json(
+            {
+              error:
+                'Only the Master User (Amanueal_G) can rotate project API keys.',
+            },
+            { status: 403 }
+          );
+        }
+        const projectId =
+          typeof body.projectId === 'string' ? body.projectId : '';
+        const res = await rotateWorkspaceProjectKeys(publicActor, projectId);
         return NextResponse.json(res);
       }
 
       case 'toggle_project_status': {
+        if (!isMasterUser(actor)) {
+          return NextResponse.json(
+            {
+              error:
+                'Only the Master User (Amanueal_G) can pause or activate projects.',
+            },
+            { status: 403 }
+          );
+        }
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
         const status = body.status === 'paused' ? 'paused' : 'active';
-        const updated = toggleWorkspaceProjectStatus(projectId, status);
+        const updated = toggleWorkspaceProjectStatus(
+          publicActor,
+          projectId,
+          status
+        );
         return NextResponse.json({ updated });
       }
 
       case 'update_project_webhook': {
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
-        const updated = updateWorkspaceProjectWebhook(projectId, {
+        const updated = updateWorkspaceProjectWebhook(publicActor, projectId, {
           webhookUrl:
             typeof body.webhookUrl === 'string' ? body.webhookUrl : undefined,
           regenerateSecret: body.regenerateSecret === true,
@@ -122,7 +152,7 @@ export async function POST(req: NextRequest) {
       case 'delete_project': {
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
-        deleteWorkspaceProject(projectId);
+        deleteWorkspaceProject(publicActor, projectId);
         return NextResponse.json({ ok: true });
       }
 

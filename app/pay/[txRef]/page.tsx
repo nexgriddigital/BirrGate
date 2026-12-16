@@ -18,6 +18,7 @@ import {
   getPublicCheckoutSession,
   submitCustomerTelebirrRef,
 } from '@/lib/gateway-store';
+import { copyTextSafely } from '@/lib/clipboard';
 import { formatEtb } from '@/lib/api-keys';
 import { normalizeTelebirrRef } from '@/lib/telebirr-parser';
 import type { CheckoutSessionRecord } from '@/lib/types';
@@ -250,11 +251,13 @@ function CheckoutContent({ txRef }: { txRef: string }) {
     }
   };
 
-  const copyPhone = () => {
+  const copyPhone = async () => {
     if (!session) return;
-    void navigator.clipboard?.writeText(session.merchantTelebirrNumber);
-    setCopiedPhone(true);
-    setTimeout(() => setCopiedPhone(false), 1800);
+    const ok = await copyTextSafely(session.merchantTelebirrNumber);
+    if (ok) {
+      setCopiedPhone(true);
+      setTimeout(() => setCopiedPhone(false), 1800);
+    }
   };
 
   return (

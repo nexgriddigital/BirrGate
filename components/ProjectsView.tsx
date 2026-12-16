@@ -16,6 +16,7 @@ import {
   Webhook,
   XCircle,
 } from 'lucide-react';
+import { copyTextSafely } from '@/lib/clipboard';
 import { useGatewayApiBaseUrl } from '@/hooks/useGatewayApiBaseUrl';
 import type { MerchantProject, ProjectStatus } from '@/lib/types';
 
@@ -31,6 +32,7 @@ interface ProjectsViewProps {
   onToggleStatus: (project: MerchantProject) => Promise<void>;
   onApproveProject?: (project: MerchantProject) => Promise<void>;
   onRejectProject?: (project: MerchantProject) => Promise<void>;
+  onClaimSecret?: (project: MerchantProject) => Promise<void>;
   onUpdateWebhook?: (
     project: MerchantProject,
     input: { webhookUrl?: string; regenerateSecret?: boolean }
@@ -69,6 +71,7 @@ export function ProjectsView({
   onToggleStatus,
   onApproveProject,
   onRejectProject,
+  onClaimSecret,
   onUpdateWebhook,
   onDeleteProject,
 }: ProjectsViewProps) {
@@ -78,17 +81,26 @@ export function ProjectsView({
   const [editingWebhookId, setEditingWebhookId] = useState<string | null>(null);
   const [webhookInput, setWebhookInput] = useState('');
   const [webhookError, setWebhookError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const apiBaseUrl = useGatewayApiBaseUrl();
 
   const pendingProjects = projects.filter((p) => p.status === 'pending_approval');
-  const revealedProject = revealedSecret
-    ? projects.find((p) => p.id === revealedSecret.projectId) || null
+  const validRevealedSecret =
+    revealedSecret &&
+    typeof revealedSecret.secretKey === 'string' &&
+    revealedSecret.secretKey.startsWith('BG-SECK_')
+      ? revealedSecret
+      : null;
+  const revealedProject = validRevealedSecret
+    ? projects.find((p) => p.id === validRevealedSecret.projectId) || null
     : null;
 
-  const copyValue = (id: string, val: string) => {
-    void navigator.clipboard?.writeText(val);
-    setCopiedKey(id);
-    setTimeout(() => setCopiedKey(null), 1800);
+  const copyValue = async (id: string, val: string | null | undefined) => {
+    const ok = await copyTextSafely(val);
+    if (ok) {
+      setCopiedKey(id);
+      setTimeout(() => setCopiedKey(null), 1800);
+    }
   };
 
   return (
@@ -135,8 +147,24 @@ export function ProjectsView({
         </div>
       )}
 
+      {actionError && (
+        <div
+          role="alert"
+          className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-between gap-4"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-rose-800 hover:underline shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* One-time Secret Key Reveal Banner */}
-      {revealedSecret && (
+      {validRevealedSecret && (
         <div
           role="region"
           aria-label="Newly generated secret API key"
@@ -161,12 +189,14 @@ export function ProjectsView({
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-emerald-200 rounded-lg px-4 py-2.5">
             <code className="text-xs font-mono text-slate-900 break-all">
-              {revealedSecret.secretKey}
+              {validRevealedSecret.secretKey}
             </code>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => copyValue('revealed-secret', revealedSecret.secretKey)}
+                onClick={() =>
+                  void copyValue('revealed-secret', validRevealedSecret.secretKey)
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-md whitespace-nowrap"
               >
                 {copiedKey === 'revealed-secret' ? (
@@ -185,13 +215,13 @@ export function ProjectsView({
                 type="button"
                 onClick={() => {
                   const envBlock = [
-                    `BG_SECRET_KEY=${revealedSecret.secretKey}`,
+                    `BG_SECRET_KEY=${validRevealedSecret.secretKey}`,
                     `BG_API_BASE=${apiBaseUrl}`,
                     ...(revealedProject?.webhookSecret
                       ? [`BG_WEBHOOK_SECRET=${revealedProject.webhookSecret}`]
                       : []),
                   ].join('\n');
-                  copyValue('revealed-env', envBlock);
+                  void copyValue('revealed-env', envBlock);
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-md whitespace-nowrap"
               >
@@ -217,7 +247,7 @@ export function ProjectsView({
               </div>
               <button
                 type="button"
-                onClick={() => copyValue('banner-api-base', apiBaseUrl)}
+                onClick={() => void copyValue('banner-api-base', apiBaseUrl)}
                 className="text-emerald-800 hover:underline shrink-0"
               >
                 {copiedKey === 'banner-api-base' ? 'Copied' : 'Copy'}
@@ -234,7 +264,7 @@ export function ProjectsView({
                 <button
                   type="button"
                   onClick={() =>
-                    copyValue('banner-wh-sec', revealedProject.webhookSecret!)
+                    void copyValue('banner-wh-sec', revealedProject.webhookSecret!)
                   }
                   className="text-emerald-800 hover:underline shrink-0"
                 >
@@ -367,77 +397,130 @@ export function ProjectsView({
                             Set Active
                           </button>
                         )}
-                        <button
-                          type="button"
-                          disabled={busyId === proj.id}
-                          onClick={async () => {
-                            setBusyId(proj.id);
-                            try {
-                              await onRotateKeys(proj);
-                            } finally {
-                              setBusyId(null);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          Rotate Keys
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === proj.id}
-                          onClick={async () => {
-                            setBusyId(proj.id);
-                            try {
-                              await onToggleStatus(proj);
-                            } finally {
-                              setBusyId(null);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
-                        >
-                          {proj.status === 'active' ? (
-                            <>
-                              <PauseCircle className="w-3.5 h-3.5" />
-                              Pause
-                            </>
-                          ) : (
-                            <>
-                              <PlayCircle className="w-3.5 h-3.5" />
-                              Activate
-                            </>
+                        {proj.status === 'active' &&
+                          proj.secretRevealAvailable &&
+                          onClaimSecret && (
+                            <button
+                              type="button"
+                              disabled={busyId === proj.id}
+                              onClick={async () => {
+                                setBusyId(proj.id);
+                                setActionError(null);
+                                try {
+                                  await onClaimSecret(proj);
+                                } catch (err) {
+                                  setActionError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Unable to reveal secret key.'
+                                  );
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                              Reveal One-Time Secret Key
+                            </button>
                           )}
-                        </button>
+                        {isMaster && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === proj.id}
+                              onClick={async () => {
+                                setBusyId(proj.id);
+                                setActionError(null);
+                                try {
+                                  await onRotateKeys(proj);
+                                } catch (err) {
+                                  setActionError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Unable to rotate keys.'
+                                  );
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              Rotate Keys
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === proj.id}
+                              onClick={async () => {
+                                setBusyId(proj.id);
+                                setActionError(null);
+                                try {
+                                  await onToggleStatus(proj);
+                                } catch (err) {
+                                  setActionError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Unable to update project status.'
+                                  );
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                            >
+                              {proj.status === 'active' ? (
+                                <>
+                                  <PauseCircle className="w-3.5 h-3.5" />
+                                  Pause
+                                </>
+                              ) : (
+                                <>
+                                  <PlayCircle className="w-3.5 h-3.5" />
+                                  Activate
+                                </>
+                              )}
+                            </button>
+                          </>
+                        )}
                       </>
                     )}
 
-                    {confirmDeleteId === proj.id ? (
-                      <button
-                        type="button"
-                        disabled={busyId === proj.id}
-                        onClick={async () => {
-                          setBusyId(proj.id);
-                          try {
-                            await onDeleteProject(proj.id);
-                            setConfirmDeleteId(null);
-                          } finally {
-                            setBusyId(null);
-                          }
-                        }}
-                        className="px-3 py-1.5 text-xs font-medium text-white bg-rose-700 hover:bg-rose-800 rounded-lg transition-colors whitespace-nowrap"
-                      >
-                        Confirm Delete
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        aria-label={`Delete ${proj.name}`}
-                        onClick={() => setConfirmDeleteId(proj.id)}
-                        className="p-1.5 text-slate-500 hover:text-rose-700 rounded-lg hover:bg-rose-50 transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
+                    {(isMaster || isLocked) &&
+                      (confirmDeleteId === proj.id ? (
+                        <button
+                          type="button"
+                          disabled={busyId === proj.id}
+                          onClick={async () => {
+                            setBusyId(proj.id);
+                            setActionError(null);
+                            try {
+                              await onDeleteProject(proj.id);
+                              setConfirmDeleteId(null);
+                            } catch (err) {
+                              setActionError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Unable to delete project.'
+                              );
+                            } finally {
+                              setBusyId(null);
+                            }
+                          }}
+                          className="px-3 py-1.5 text-xs font-medium text-white bg-rose-700 hover:bg-rose-800 rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          Confirm {isLocked && !isMaster ? 'Withdraw' : 'Delete'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Delete ${proj.name}`}
+                          onClick={() => setConfirmDeleteId(proj.id)}
+                          className="p-1.5 text-slate-500 hover:text-rose-700 rounded-lg hover:bg-rose-50 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      ))}
                   </div>
                 </div>
 
@@ -462,7 +545,7 @@ export function ProjectsView({
                         <button
                           type="button"
                           aria-label={`Copy public key for ${proj.name}`}
-                          onClick={() => copyValue(`${proj.id}-pub`, proj.publicKey)}
+                          onClick={() => void copyValue(`${proj.id}-pub`, proj.publicKey)}
                           className="p-1 text-slate-400 hover:text-slate-900 shrink-0"
                         >
                           {copiedKey === `${proj.id}-pub` ? (
@@ -476,10 +559,40 @@ export function ProjectsView({
                   </div>
 
                   <div>
-                    <p className="text-xs text-slate-500 mb-1">Secret Key (Masked)</p>
-                    <code className="text-xs font-mono text-slate-700">
-                      {isLocked ? 'Pending Master approval' : proj.secretKeyPrefix}
-                    </code>
+                    <p className="text-xs text-slate-500 mb-1">Secret Key (BG_SECRET_KEY)</p>
+                    {isLocked ? (
+                      <code className="text-xs font-mono text-amber-800">
+                        {isRejected ? 'Locked (Rejected)' : 'Pending Master approval'}
+                      </code>
+                    ) : proj.secretRevealAvailable && onClaimSecret ? (
+                      <button
+                        type="button"
+                        disabled={busyId === proj.id}
+                        onClick={async () => {
+                          setBusyId(proj.id);
+                          setActionError(null);
+                          try {
+                            await onClaimSecret(proj);
+                          } catch (err) {
+                            setActionError(
+                              err instanceof Error
+                                ? err.message
+                                : 'Unable to reveal secret key.'
+                            );
+                          } finally {
+                            setBusyId(null);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        Reveal &amp; Copy Secret Key
+                      </button>
+                    ) : (
+                      <code className="text-xs font-mono text-slate-700">
+                        {proj.secretKeyPrefix}
+                      </code>
+                    )}
                   </div>
 
                   <div>
@@ -506,7 +619,9 @@ export function ProjectsView({
                         <button
                           type="button"
                           aria-label={`Copy Android pairing code for ${proj.name}`}
-                          onClick={() => copyValue(`${proj.id}-andr`, proj.androidPairingCode)}
+                          onClick={() =>
+                            void copyValue(`${proj.id}-andr`, proj.androidPairingCode)
+                          }
                           className="p-1 text-slate-400 hover:text-slate-900 shrink-0"
                         >
                           {copiedKey === `${proj.id}-andr` ? (
@@ -531,7 +646,7 @@ export function ProjectsView({
                         <button
                           type="button"
                           aria-label={`Copy BG_API_BASE for ${proj.name}`}
-                          onClick={() => copyValue(`${proj.id}-base`, apiBaseUrl)}
+                          onClick={() => void copyValue(`${proj.id}-base`, apiBaseUrl)}
                           className="p-1 text-slate-400 hover:text-slate-900 shrink-0"
                         >
                           {copiedKey === `${proj.id}-base` ? (
@@ -554,7 +669,7 @@ export function ProjectsView({
                             type="button"
                             aria-label={`Copy webhook secret for ${proj.name}`}
                             onClick={() =>
-                              copyValue(`${proj.id}-whsec`, proj.webhookSecret!)
+                              void copyValue(`${proj.id}-whsec`, proj.webhookSecret!)
                             }
                             className="p-1 text-slate-400 hover:text-slate-900 shrink-0"
                           >

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { PWAInstallButton } from './PWAInstallButton';
+import { copyTextSafely } from '@/lib/clipboard';
 import { useGatewayApiBaseUrl } from '@/hooks/useGatewayApiBaseUrl';
 import { RECEIPT_DISCLAIMER } from '@/lib/receipts';
 import type {
@@ -70,10 +71,12 @@ function GatewaySettingsSection({
     message: string;
   } | null>(null);
 
-  const copyEnvValue = (id: string, val: string) => {
-    void navigator.clipboard?.writeText(val);
-    setCopiedField(id);
-    window.setTimeout(() => setCopiedField(null), 1800);
+  const copyEnvValue = async (id: string, val: string | null | undefined) => {
+    const ok = await copyTextSafely(val);
+    if (ok) {
+      setCopiedField(id);
+      window.setTimeout(() => setCopiedField(null), 1800);
+    }
   };
 
   const handleRegenerateWebhookSecret = async () => {

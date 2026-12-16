@@ -27,6 +27,7 @@ import { AnimatedReceiptModal } from './AnimatedReceiptModal';
 import { BrandLoadingScreen, BRAND_LOADING_MIN_MS } from './BrandLoadingScreen';
 import { PWAInstallButton } from './PWAInstallButton';
 import { TransactionStatusText } from './StatusIndicator';
+import { copyTextSafely } from '@/lib/clipboard';
 import { formatEtb } from '@/lib/api-keys';
 import { parseTelebirrSms } from '@/lib/telebirr-parser';
 import type {
@@ -319,10 +320,12 @@ function AuthenticatedMobileApp() {
     [transactions]
   );
 
-  const copyText = (id: string, value: string) => {
-    void navigator.clipboard?.writeText(value);
-    setCopiedId(id);
-    window.setTimeout(() => setCopiedId(null), 1800);
+  const copyText = async (id: string, value: string | null | undefined) => {
+    const ok = await copyTextSafely(value);
+    if (ok) {
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId(null), 1800);
+    }
   };
 
   const getCheckoutPath = (tx: TransactionRecord) =>

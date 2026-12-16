@@ -11,6 +11,7 @@ import {
   Receipt,
   Smartphone,
 } from 'lucide-react';
+import { copyTextSafely } from '@/lib/clipboard';
 import { formatEtb } from '@/lib/api-keys';
 import { TransactionStatusText } from './StatusIndicator';
 import type {
@@ -46,10 +47,12 @@ export function OverviewView({
 }: OverviewViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const copyText = (id: string, value: string) => {
-    void navigator.clipboard?.writeText(value);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1800);
+  const copyText = async (id: string, value: string | null | undefined) => {
+    const ok = await copyTextSafely(value);
+    if (ok) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1800);
+    }
   };
 
   const paidTransactions = transactions.filter((t) => t.status === 'paid');

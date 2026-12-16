@@ -14,6 +14,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { copyTextSafely } from '@/lib/clipboard';
 import { formatEtb } from '@/lib/api-keys';
 import {
   RECEIPT_DISCLAIMER,
@@ -103,11 +104,13 @@ export function TransactionsView({
       ? `/pay/${tx.txRef}?session=${encodeURIComponent(tx.checkoutToken)}`
       : `/pay/${tx.txRef}`;
 
-  const copyCheckoutUrl = (tx: TransactionRecord) => {
+  const copyCheckoutUrl = async (tx: TransactionRecord) => {
     const url = `${window.location.origin}${getCheckoutPath(tx)}`;
-    void navigator.clipboard?.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    const ok = await copyTextSafely(url);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }
   };
 
   const resolveDrawerReceipt = (tx: TransactionRecord): ReceiptRecord | null => {

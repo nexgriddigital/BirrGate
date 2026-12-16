@@ -24,10 +24,13 @@ import {
 } from './auth-server';
 import {
   approveWorkspaceProject,
+  claimWorkspaceProjectSecret,
   confirmWorkspaceSms,
   createWorkspacePayment,
   createWorkspaceProject,
+  deleteWorkspaceProject,
   findWorkspaceProjectBySecretKey,
+  getWorkspaceSnapshotForUser,
   loadWorkspaceState,
   registerApiInitializedTransaction,
   rejectWorkspaceProject,
@@ -338,12 +341,20 @@ test('operator-created projects require Master User (Amanueal_G) approval and su
       /approved and active/
     );
     await assert.rejects(
-      () => rotateWorkspaceProjectKeys(createdProj.project.id),
+      () => rotateWorkspaceProjectKeys(toPublicUser(masterRecord), createdProj.project.id),
       /approved by the Master User/
     );
+    await assert.rejects(
+      () => rotateWorkspaceProjectKeys(opCreated.user, createdProj.project.id),
+      /Only the Master User/
+    );
     assert.throws(
-      () => toggleWorkspaceProjectStatus(createdProj.project.id, 'active'),
+      () => toggleWorkspaceProjectStatus(toPublicUser(masterRecord), createdProj.project.id, 'active'),
       /requires Master User/
+    );
+    assert.throws(
+      () => toggleWorkspaceProjectStatus(opCreated.user, createdProj.project.id, 'active'),
+      /Only the Master User/
     );
 
     // Non-master operator cannot approve or reject their own or others' projects
@@ -373,7 +384,7 @@ test('operator-created projects require Master User (Amanueal_G) approval and su
     assert.equal(workspaceAfterRestart.projects[0]?.id, createdProj.project.id);
     assert.equal(workspaceAfterRestart.projects[0]?.status, 'pending_approval');
 
-    // Master approves project -> becomes active, returns rawSecretKey, unlocks payment creation
+    // Master approves project -> becomes active, returns rawSecretKey, unlocks payment creation & one-time creator claim
     const approved = await approveWorkspaceProject(
       toPublicUser(masterRecord),
       createdProj.project.id
@@ -381,6 +392,34 @@ test('operator-created projects require Master User (Amanueal_G) approval and su
     assert.equal(approved.updated.status, 'active');
     assert.equal(approved.updated.approvedBy, MASTER_USERNAME);
     assert.ok(approved.rawSecretKey.startsWith('BG-SECK_LIVE-'));
+
+    // Operator sees secretRevealAvailable=true and can claim their one-time secret key once
+    const opSnapshot = getWorkspaceSnapshotForUser(opCreated.user);
+    assert.equal(opSnapshot.projects[0]?.secretRevealAvailable, true);
+    const claimed = claimWorkspaceProjectSecret(opCreated.user, createdProj.project.id);
+    assert.equal(claimed.secretKey, approved.rawSecretKey);
+    assert.equal(
+      getWorkspaceSnapshotForUser(opCreated.user).projects[0]?.secretRevealAvailable,
+      false
+    );
+    assert.throws(
+      () => claimWorkspaceProjectSecret(opCreated.user, createdProj.project.id),
+      /already been revealed/
+    );
+
+    // Operator still cannot rotate keys, pause/activate, or delete approved projects without Master permission
+    await assert.rejects(
+      () => rotateWorkspaceProjectKeys(opCreated.user, createdProj.project.id),
+      /Only the Master User/
+    );
+    assert.throws(
+      () => toggleWorkspaceProjectStatus(opCreated.user, createdProj.project.id, 'paused'),
+      /Only the Master User/
+    );
+    assert.throws(
+      () => deleteWorkspaceProject(opCreated.user, createdProj.project.id),
+      /Master User \(Amanueal_G\) permission is required/
+    );
 
     const payment = createWorkspacePayment(opCreated.user, {
       projectId: createdProj.project.id,
@@ -459,19 +498,27 @@ test('webhook secrets, project webhook configuration, and API-initialized transa
     assert.equal(await findWorkspaceProjectBySecretKey('BG-SECK_LIVE-nonexistent00000000'), null);
 
     // Register webhook URL & rotate per-project webhook secret
-    const updatedHook = updateWorkspaceProjectWebhook(createdProj.project.id, {
-      webhookUrl: 'https://journal.example/api/payments/webhook',
-      regenerateSecret: true,
-    });
+    const updatedHook = updateWorkspaceProjectWebhook(
+      toPublicUser(masterRecord),
+      createdProj.project.id,
+      {
+        webhookUrl: 'https://journal.example/api/payments/webhook',
+        regenerateSecret: true,
+      }
+    );
     assert.equal(updatedHook.webhookUrl, 'https://journal.example/api/payments/webhook');
     assert.match(updatedHook.webhookSecret || '', /^BG-WHSEC-[a-f0-9]{32}$/);
     assert.notEqual(updatedHook.webhookSecret, createdProj.project.webhookSecret);
 
     assert.throws(
       () =>
-        updateWorkspaceProjectWebhook(createdProj.project.id, {
-          webhookUrl: 'http://127.0.0.1/internal',
-        }),
+        updateWorkspaceProjectWebhook(
+          toPublicUser(masterRecord),
+          createdProj.project.id,
+          {
+            webhookUrl: 'http://127.0.0.1/internal',
+          }
+        ),
       /valid public http\/https URL/
     );
 
@@ -492,9 +539,13 @@ test('webhook secrets, project webhook configuration, and API-initialized transa
     });
     assert.throws(
       () =>
-        updateWorkspaceProjectWebhook(pendingProj.project.id, {
-          webhookUrl: 'https://pending.example/webhook',
-        }),
+        updateWorkspaceProjectWebhook(
+          toPublicUser(masterRecord),
+          pendingProj.project.id,
+          {
+            webhookUrl: 'https://pending.example/webhook',
+          }
+        ),
       /approved by the Master User/
     );
 
