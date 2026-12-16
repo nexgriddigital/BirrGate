@@ -29,7 +29,7 @@ export async function GET(
     return NextResponse.json({ error: 'Invalid txRef' }, { status: 400 });
   }
 
-  loadWorkspaceState();
+  const state = loadWorkspaceState();
   const store = getMemoryStore();
   let session = store.sessions.get(txRef) ?? null;
 
@@ -39,6 +39,44 @@ export async function GET(
     if (verified && verified.txRef === txRef) {
       store.sessions.set(txRef, verified);
       session = verified;
+    }
+  }
+
+  const tx = state.transactions.find((t) => t.txRef === txRef);
+  if (tx) {
+    if (!session) {
+      session = {
+        txRef: tx.txRef,
+        ownerId: tx.ownerId,
+        projectId: tx.projectId,
+        projectName: tx.projectName,
+        environment: tx.environment,
+        amount: tx.amount,
+        currency: 'ETB',
+        merchantTelebirrNumber: tx.telebirrPayToNumber,
+        merchantTelebirrName: tx.telebirrPayToName,
+        description: tx.description,
+        telebirrRefNumber: tx.telebirrRefNumber,
+        status: tx.status,
+        returnUrl: tx.returnUrl,
+        createdAt: tx.createdAt,
+        updatedAt: tx.updatedAt,
+        submittedAt: tx.submittedAt,
+        confirmedAt: tx.confirmedAt,
+      };
+      store.sessions.set(txRef, session);
+    } else if (
+      tx.status !== session.status &&
+      ['paid', 'amount_mismatch', 'failed'].includes(tx.status)
+    ) {
+      session = {
+        ...session,
+        status: tx.status,
+        telebirrRefNumber: tx.telebirrRefNumber || session.telebirrRefNumber,
+        confirmedAt: tx.confirmedAt || session.confirmedAt,
+        updatedAt: tx.updatedAt || session.updatedAt,
+      };
+      store.sessions.set(txRef, session);
     }
   }
 
@@ -173,13 +211,39 @@ export async function POST(
     );
   }
 
-  loadWorkspaceState();
+  const state = loadWorkspaceState();
   const store = getMemoryStore();
   let session = store.sessions.get(txRef) ?? null;
   if (!session && typeof body.sessionToken === 'string') {
     const verified = verifyCheckoutToken(body.sessionToken);
     if (verified && verified.txRef === txRef) {
       session = verified;
+    }
+  }
+
+  if (!session) {
+    const tx = state.transactions.find((t) => t.txRef === txRef);
+    if (tx) {
+      session = {
+        txRef: tx.txRef,
+        ownerId: tx.ownerId,
+        projectId: tx.projectId,
+        projectName: tx.projectName,
+        environment: tx.environment,
+        amount: tx.amount,
+        currency: 'ETB',
+        merchantTelebirrNumber: tx.telebirrPayToNumber,
+        merchantTelebirrName: tx.telebirrPayToName,
+        description: tx.description,
+        telebirrRefNumber: tx.telebirrRefNumber,
+        status: tx.status,
+        returnUrl: tx.returnUrl,
+        createdAt: tx.createdAt,
+        updatedAt: tx.updatedAt,
+        submittedAt: tx.submittedAt,
+        confirmedAt: tx.confirmedAt,
+      };
+      store.sessions.set(txRef, session);
     }
   }
 

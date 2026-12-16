@@ -217,6 +217,8 @@ export function ProjectsView({
                   const envBlock = [
                     `BG_SECRET_KEY=${validRevealedSecret.secretKey}`,
                     `BG_API_BASE=${apiBaseUrl}`,
+                    `BIRR_GATE_INIT_PATH=/api/v1/transaction/initialize`,
+                    `BIRR_GATE_VERIFY_PATH=/api/v1/transaction/verify`,
                     ...(revealedProject?.webhookSecret
                       ? [`BG_WEBHOOK_SECRET=${revealedProject.webhookSecret}`]
                       : []),

@@ -148,39 +148,113 @@ export async function POST(req: NextRequest) {
         .slice(0, 50)
     : [];
 
-  const memoryCandidates: MatchCandidateTransaction[] = Array.from(
-    store.sessions.values()
-  ).map((s) => ({
-    txRef: s.txRef,
-    projectId: s.projectId,
-    amount: s.amount,
-    status: s.status,
-    telebirrRefNumber: s.telebirrRefNumber,
-  }));
+  const candidateMap = new Map<string, MatchCandidateTransaction>();
 
-  const match = matchPaymentWithSms(parsed, [...extraCandidates, ...memoryCandidates]);
+  // 1. Durable workspace transactions
+  for (const t of state.transactions) {
+    candidateMap.set(t.txRef, {
+      txRef: t.txRef,
+      projectId: t.projectId,
+      amount: t.amount,
+      status: t.status,
+      telebirrRefNumber: t.telebirrRefNumber,
+      customerName: t.customerName,
+    });
+  }
+
+  // 2. Active memory transactions
+  for (const t of store.transactions.values()) {
+    candidateMap.set(t.txRef, {
+      txRef: t.txRef,
+      projectId: t.projectId,
+      amount: t.amount,
+      status: t.status,
+      telebirrRefNumber: t.telebirrRefNumber,
+      customerName: t.customerName,
+    });
+  }
+
+  // 3. Checkout sessions
+  for (const s of store.sessions.values()) {
+    const existing = candidateMap.get(s.txRef);
+    candidateMap.set(s.txRef, {
+      txRef: s.txRef,
+      projectId: s.projectId,
+      amount: s.amount,
+      status: s.status,
+      telebirrRefNumber: s.telebirrRefNumber || existing?.telebirrRefNumber,
+      customerName: existing?.customerName,
+    });
+  }
+
+  // 4. Extra candidates from request body
+  for (const c of extraCandidates) {
+    if (!candidateMap.has(c.txRef)) {
+      candidateMap.set(c.txRef, c);
+    }
+  }
+
+  const match = matchPaymentWithSms(parsed, Array.from(candidateMap.values()));
 
   let generatedReceipt = match.matchedTxRef ? store.receipts.get(match.matchedTxRef) : undefined;
 
   if (match.matchedTxRef && (match.matchStatus === 'matched' || match.matchStatus === 'amount_mismatch')) {
     const nextStatus = match.matchStatus === 'matched' ? 'paid' : 'amount_mismatch';
     const nowIso = new Date().toISOString();
-    const existingSession = store.sessions.get(match.matchedTxRef);
-    let updatedSession = existingSession;
-    if (existingSession && !['paid', 'failed', 'expired'].includes(existingSession.status)) {
-      updatedSession = {
+    
+    // Update or populate session
+    let existingSession = store.sessions.get(match.matchedTxRef);
+    if (!existingSession) {
+      const tx = state.transactions.find((t) => t.txRef === match.matchedTxRef);
+      if (tx) {
+        existingSession = {
+          txRef: tx.txRef,
+          ownerId: tx.ownerId,
+          projectId: tx.projectId,
+          projectName: tx.projectName,
+          environment: tx.environment,
+          amount: tx.amount,
+          currency: 'ETB',
+          merchantTelebirrNumber: tx.telebirrPayToNumber,
+          merchantTelebirrName: tx.telebirrPayToName,
+          description: tx.description,
+          telebirrRefNumber: parsed.referenceNumber ?? tx.telebirrRefNumber,
+          status: nextStatus,
+          returnUrl: tx.returnUrl,
+          createdAt: tx.createdAt,
+          updatedAt: nowIso,
+          confirmedAt: nowIso,
+        };
+        store.sessions.set(match.matchedTxRef, existingSession);
+      }
+    } else if (!['paid', 'failed', 'expired'].includes(existingSession.status)) {
+      existingSession = {
         ...existingSession,
         status: nextStatus,
         telebirrRefNumber: parsed.referenceNumber ?? existingSession.telebirrRefNumber,
         confirmedAt: nowIso,
         updatedAt: nowIso,
       };
-      store.sessions.set(match.matchedTxRef, updatedSession);
+      store.sessions.set(match.matchedTxRef, existingSession);
     }
-    const existingTx = store.transactions.get(match.matchedTxRef);
-    let updatedTx = existingTx;
-    if (existingTx && !['paid', 'failed', 'expired'].includes(existingTx.status)) {
-      updatedTx = {
+
+    // Update or populate transaction
+    let existingTx = store.transactions.get(match.matchedTxRef);
+    if (!existingTx) {
+      const tx = state.transactions.find((t) => t.txRef === match.matchedTxRef);
+      if (tx) {
+        existingTx = {
+          ...tx,
+          status: nextStatus,
+          parsedSmsAmount: parsed.amount ?? undefined,
+          telebirrRefNumber: parsed.referenceNumber ?? tx.telebirrRefNumber,
+          confirmedAt: nowIso,
+          updatedAt: nowIso,
+        };
+        store.transactions.set(match.matchedTxRef, existingTx);
+      }
+    } else if (!['paid', 'failed', 'expired'].includes(existingTx.status)) {
+      existingTx = {
         ...existingTx,
         status: nextStatus,
         parsedSmsAmount: parsed.amount ?? undefined,
@@ -188,23 +262,40 @@ export async function POST(req: NextRequest) {
         confirmedAt: nowIso,
         updatedAt: nowIso,
       };
-      store.transactions.set(match.matchedTxRef, updatedTx);
+      store.transactions.set(match.matchedTxRef, existingTx);
+    }
+
+    // Update state.transactions directly
+    const txIndex = state.transactions.findIndex((t) => t.txRef === match.matchedTxRef);
+    if (txIndex !== -1) {
+      const tx = state.transactions[txIndex];
+      state.transactions[txIndex] = {
+        ...tx,
+        status: nextStatus,
+        parsedSmsAmount: parsed.amount ?? undefined,
+        telebirrRefNumber: parsed.referenceNumber ?? tx.telebirrRefNumber,
+        confirmedAt: nowIso,
+        updatedAt: nowIso,
+      };
     }
 
     if (nextStatus === 'paid' && !store.receipts.has(match.matchedTxRef)) {
-      if (updatedTx && updatedTx.status === 'paid') {
-        generatedReceipt = issueVerifiedReceipt(updatedTx, {
+      if (existingTx && existingTx.status === 'paid') {
+        generatedReceipt = issueVerifiedReceipt(existingTx, {
           verifiedByDeviceId: deviceId,
           verificationSource: 'api_sms',
           verifiedAt: nowIso,
           createdAt: nowIso,
         });
         store.receipts.set(match.matchedTxRef, generatedReceipt);
-      } else if (updatedSession && updatedSession.status === 'paid') {
-        generatedReceipt = issueVerifiedPublicReceiptFromSession(updatedSession);
+      } else if (existingSession && existingSession.status === 'paid') {
+        generatedReceipt = issueVerifiedPublicReceiptFromSession(existingSession);
         generatedReceipt.verifiedByDeviceId = deviceId;
         generatedReceipt.verificationSource = 'api_sms';
         store.receipts.set(match.matchedTxRef, generatedReceipt);
+      }
+      if (generatedReceipt && !state.receipts.some((r) => r.txRef === match.matchedTxRef)) {
+        state.receipts = [generatedReceipt, ...state.receipts];
       }
     }
 

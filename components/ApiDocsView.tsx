@@ -125,7 +125,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
           <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono font-semibold text-slate-900">
@@ -154,6 +154,72 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
             </code>
             <p className="text-slate-500">
               Base API URL without <code className="font-mono">/transaction/initialize</code> at the end.
+            </p>
+          </div>
+
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono font-semibold text-slate-900">
+                BIRR_GATE_INIT_PATH
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  copyField('docs-init-path', '/api/v1/transaction/initialize')
+                }
+                className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
+              >
+                {copiedId === 'docs-init-path' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy
+                  </>
+                )}
+              </button>
+            </div>
+            <code className="block font-mono text-slate-800 break-all">
+              /api/v1/transaction/initialize
+            </code>
+            <p className="text-slate-500">
+              Checkout initialization endpoint path for client apps and SDKs.
+            </p>
+          </div>
+
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono font-semibold text-slate-900">
+                BIRR_GATE_VERIFY_PATH
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  copyField('docs-verify-path', '/api/v1/transaction/verify')
+                }
+                className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
+              >
+                {copiedId === 'docs-verify-path' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy
+                  </>
+                )}
+              </button>
+            </div>
+            <code className="block font-mono text-slate-800 break-all">
+              /api/v1/transaction/verify
+            </code>
+            <p className="text-slate-500">
+              Verification endpoint path (appends <code className="font-mono">/:txRef</code>).
             </p>
           </div>
 

@@ -27,7 +27,11 @@ import {
   seedKvJsonIfAbsent,
 } from './db-persistence';
 import { getGatewaySettings, MASTER_USERNAME } from './auth-server';
-import { matchPaymentWithSms, parseTelebirrSms } from './telebirr-parser';
+import {
+  matchPaymentWithSms,
+  normalizeTelebirrRef,
+  parseTelebirrSms,
+} from './telebirr-parser';
 import type {
   AuthUser,
   CheckoutSessionRecord,
@@ -1065,7 +1069,31 @@ export function confirmWorkspaceSms(
   matchReason: string;
 } {
   const state = loadWorkspaceState();
-  const project = state.projects.find((p) => p.id === input.projectId);
+  const requestedProject = state.projects.find((p) => p.id === input.projectId);
+  const parsed = parseTelebirrSms(input.smsText);
+
+  let project = requestedProject;
+
+  // If the parsed SMS has a reference number, check if a pending transaction in any active project matches it
+  if (parsed.ok && parsed.referenceNumber) {
+    const normRef = normalizeTelebirrRef(parsed.referenceNumber);
+    const matchingTx = state.transactions.find(
+      (t) =>
+        t.telebirrRefNumber &&
+        normalizeTelebirrRef(t.telebirrRefNumber) === normRef &&
+        ['submitted_for_confirmation', 'awaiting_payment', 'amount_mismatch'].includes(t.status)
+    );
+    if (matchingTx) {
+      const txProject = state.projects.find((p) => p.id === matchingTx.projectId && p.status === 'active');
+      if (txProject) {
+        project = txProject;
+      }
+    }
+  }
+
+  if (!project) {
+    project = state.projects.find((p) => p.status === 'active') || requestedProject;
+  }
   if (!project) {
     throw new Error('Target project not found.');
   }
@@ -1089,7 +1117,6 @@ export function confirmWorkspaceSms(
       return tx;
     });
 
-  const parsed = parseTelebirrSms(input.smsText);
   const match = matchPaymentWithSms(parsed, projectTxs);
   const nowIso = new Date().toISOString();
   const confId = `sms_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;

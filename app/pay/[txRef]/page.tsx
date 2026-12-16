@@ -78,6 +78,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
+  const [isPolling, setIsPolling] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -175,6 +176,54 @@ function CheckoutContent({ txRef }: { txRef: string }) {
       cancelled = true;
     };
   }, [fetchSessionData]);
+
+  const sessionStatus = session?.status;
+
+  // Live auto-polling: Polls every 2.5s when awaiting payment or SMS verification
+  useEffect(() => {
+    if (
+      sessionStatus !== 'submitted_for_confirmation' &&
+      sessionStatus !== 'awaiting_payment'
+    ) {
+      return;
+    }
+
+    let active = true;
+    const interval = window.setInterval(async () => {
+      try {
+        setIsPolling(true);
+        const result = await fetchSessionData();
+        if (!active) return;
+        if (result.session) {
+          setSession((prev) => {
+            if (!prev) return result.session;
+            if (
+              prev.status !== result.session?.status ||
+              prev.telebirrRefNumber !== result.session?.telebirrRefNumber ||
+              prev.confirmedAt !== result.session?.confirmedAt
+            ) {
+              return result.session;
+            }
+            return prev;
+          });
+          if (result.source && result.source !== source) {
+            setSource(result.source);
+          }
+        }
+      } catch {
+        // ignore polling errors
+      } finally {
+        if (active) {
+          setIsPolling(false);
+        }
+      }
+    }, 2500);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [sessionStatus, fetchSessionData, source]);
 
   const handleSubmitRef = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -383,18 +432,18 @@ function CheckoutContent({ txRef }: { txRef: string }) {
             ) : session.status === 'submitted_for_confirmation' ? (
               <div className="p-6 space-y-4">
                 <div className="flex items-start gap-3 text-amber-800">
-                  <Hourglass className="w-5 h-5 shrink-0 mt-0.5" />
+                  <Hourglass className="w-5 h-5 shrink-0 mt-0.5 text-amber-600 animate-pulse" />
                   <div>
                     <h1 className="text-base font-semibold text-slate-900">
                       Awaiting Android SMS Confirmation
                     </h1>
                     <p className="text-xs text-slate-600 mt-1">
                       We received your Telebirr reference number{' '}
-                      <code className="font-mono font-semibold text-slate-900">
+                      <code className="font-mono font-semibold text-slate-900 bg-slate-100 px-1 py-0.5 rounded">
                         {session.telebirrRefNumber}
                       </code>
                       . Our Android verifier is confirming the incoming Telebirr SMS for{' '}
-                      <span className="font-mono font-medium">
+                      <span className="font-mono font-medium text-slate-900">
                         {formatEtb(session.amount)} ETB
                       </span>
                       .
@@ -402,14 +451,46 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => void loadSession()}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  Check Confirmation Status
-                </button>
+                <div className="flex items-center gap-2.5 p-3 bg-amber-50/80 border border-amber-200 rounded-lg text-xs text-amber-900">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
+                  </span>
+                  <div className="flex-1">
+                    <p className="font-medium">Live Auto-Verification Active</p>
+                    <p className="text-[11px] text-amber-800/90 mt-0.5">
+                      Checking for Telebirr SMS confirmation every few seconds. This screen will verify and turn green automatically.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void loadSession()}
+                    disabled={loading}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${isPolling || loading ? 'animate-spin text-emerald-700' : ''}`} />
+                    <span>{isPolling ? 'Checking Status...' : 'Check Confirmation Status'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (session) {
+                        setTelebirrRefInput(session.telebirrRefNumber || '');
+                        setSession({
+                          ...session,
+                          status: 'awaiting_payment',
+                        });
+                      }
+                    }}
+                    className="w-full text-center text-xs text-slate-500 hover:text-slate-800 py-1 transition-colors"
+                  >
+                    Entered wrong reference? Edit Telebirr reference number
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="p-6 space-y-6">

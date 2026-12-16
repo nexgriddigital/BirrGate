@@ -87,6 +87,48 @@ export function AndroidVerifierView({
 
   const liveParsed = useMemo(() => parseTelebirrSms(smsText), [smsText]);
 
+  const pendingOrders = useMemo(
+    () =>
+      transactions.filter(
+        (t) =>
+          t.status === 'submitted_for_confirmation' ||
+          (t.status === 'awaiting_payment' && Boolean(t.telebirrRefNumber))
+      ),
+    [transactions]
+  );
+
+  const handleFastVerify = async (tx: TransactionRecord) => {
+    const project =
+      projects.find((p) => p.id === tx.projectId) || targetProject;
+    if (!project) return;
+    const ref = tx.telebirrRefNumber || 'DLG6NG1A6K';
+    const generatedSms = `Dear Customer, You have received ETB ${tx.amount.toFixed(2)} from ${tx.customerName || 'Customer'} on 12/12/2026 15:10:00. Your transaction number is ${ref}.`;
+
+    setSelectedProjectId(project.id);
+    setSmsText(generatedSms);
+    setSubmitting(true);
+    setResultBanner(null);
+    try {
+      const res = await onConfirmSms({
+        project,
+        smsText: generatedSms,
+        deviceId: deviceId.trim() || 'android-telebirr-pos-01',
+      });
+      setResultBanner({
+        status: res.matchStatus,
+        message: res.matchReason,
+        receipt: res.receipt,
+      });
+    } catch (err) {
+      setResultBanner({
+        status: 'error',
+        message: err instanceof Error ? err.message : 'Fast verification failed.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const loadSample = (mode: 'match' | 'mismatch' | 'unknown') => {
     const pending =
       transactions.find(
@@ -193,6 +235,71 @@ val request = Request.Builder()
           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
         </Link>
       </div>
+
+      {/* Live Pending Submissions Banner */}
+      {pendingOrders.length > 0 && (
+        <section className="bg-amber-50/70 border border-amber-200/90 rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
+              </span>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Pending Customer Submissions Awaiting SMS ({pendingOrders.length})
+              </h2>
+            </div>
+            <span className="text-xs text-slate-500">
+              Checkout links awaiting verification
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pendingOrders.map((p) => (
+              <div
+                key={p.txRef}
+                className="bg-white border border-amber-200/80 rounded-lg p-4 space-y-3 shadow-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-semibold text-slate-900">
+                      {p.projectName}
+                    </span>
+                    <p className="text-xs text-slate-500">
+                      Customer: <span className="font-medium text-slate-700">{p.customerName}</span>
+                    </p>
+                  </div>
+                  <span className="text-sm font-bold font-mono text-emerald-800">
+                    {formatEtb(p.amount)} ETB
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between text-xs bg-slate-50 p-2 rounded border border-slate-100">
+                  <span className="text-slate-500">Customer Telebirr Ref:</span>
+                  <code className="font-mono font-bold text-slate-900">
+                    {p.telebirrRefNumber || 'Awaiting entry'}
+                  </code>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="font-mono text-[11px] text-slate-400 truncate">
+                    {p.txRef}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleFastVerify(p)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-md transition-colors shrink-0"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Verify &amp; Confirm SMS
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Interactive Simulator + Live Parser */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
