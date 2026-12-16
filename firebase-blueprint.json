@@ -591,6 +591,28 @@
         "verifiedAt",
         "createdAt"
       ]
+    },
+    "BirrGateKvRecord": {
+      "title": "BirrGateKvRecord",
+      "description": "Durable server-side key-value record maintaining persistent gateway state, users, and projects across git pushes and redeployments.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 1000000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["key", "value", "updatedAt"]
     }
   },
   "firestore": {
@@ -617,6 +639,10 @@
     "/receipts/{txRef}": {
       "schema": { "$ref": "#/entities/Receipt" },
       "description": "Immutable internal Telebirr receipts keyed by verified transaction txRef to prevent duplicates."
+    },
+    "/birrgate_kv/{key}": {
+      "schema": { "$ref": "#/entities/BirrGateKvRecord" },
+      "description": "Durable cloud Firestore storage for BirrGate auth users, workspace projects, and gateway configuration."
     }
   }
 }
