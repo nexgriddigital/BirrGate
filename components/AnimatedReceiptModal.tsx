@@ -83,7 +83,7 @@ function AnimatedReceiptDialog({
   };
 
   const handleDownload = () => {
-    downloadReceiptPdf(receipt);
+    void downloadReceiptPdf(receipt);
   };
 
   const handleShare = async () => {

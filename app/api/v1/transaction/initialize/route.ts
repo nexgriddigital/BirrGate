@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   generateTxRef,
-  isValidEthiopianPhone,
   isValidGatewaySecretKeyFormat,
 } from '@/lib/api-keys';
 import {
   ensureGatewaySecretsReady,
   extractBearerToken,
   getMemoryStore,
+  getPublicRequestOrigin,
   isSafePublicHttpUrl,
   signCheckoutToken,
 } from '@/lib/server-gateway';
@@ -15,6 +15,7 @@ import {
   ensureWorkspaceStoreReady,
   findWorkspaceProjectBySecretKey,
   flushWorkspacePersistence,
+  loadWorkspaceState,
   registerApiInitializedTransaction,
 } from '@/lib/workspace-server';
 import { ensureAuthStoreReady, getGatewaySettings } from '@/lib/auth-server';
@@ -39,7 +40,16 @@ export async function POST(req: NextRequest) {
   }
 
   const matchedProject = await findWorkspaceProjectBySecretKey(secretKey);
-  if (matchedProject && matchedProject.status !== 'active') {
+  if (!matchedProject) {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message: 'Unrecognized Secret API Key.',
+      },
+      { status: 401 }
+    );
+  }
+  if (matchedProject.status !== 'active') {
     return NextResponse.json(
       {
         status: 'failed',
@@ -124,27 +134,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const telebirrNumberRaw =
-    matchedProject?.telebirrNumber ||
-    (typeof body.telebirr_number === 'string' && isValidEthiopianPhone(body.telebirr_number)
-      ? body.telebirr_number.replace(/[\s-]/g, '')
-      : '0911245890');
-  const telebirrName =
-    matchedProject?.telebirrAccountName ||
-    (typeof body.telebirr_name === 'string' && body.telebirr_name.trim().length >= 2
-      ? body.telebirr_name.trim().slice(0, 100)
-      : 'Merchant Telebirr Account');
-  const projectId =
-    matchedProject?.id ||
-    (typeof body.project_id === 'string' && /^[a-zA-Z0-9_\-]{4,128}$/.test(body.project_id)
-      ? body.project_id
-      : 'proj_api_gateway');
-  const projectName =
-    matchedProject?.name ||
-    (typeof body.project_name === 'string' && body.project_name.trim().length >= 2
-      ? body.project_name.trim().slice(0, 80)
-      : 'API Integrated Project');
-  const ownerId = matchedProject?.ownerId || 'api_merchant';
+  const telebirrNumberRaw = matchedProject.telebirrNumber;
+  const telebirrName = matchedProject.telebirrAccountName;
+  const projectId = matchedProject.id;
+  const projectName = matchedProject.name;
+  const ownerId = matchedProject.ownerId;
 
   const customization =
     body.customization && typeof body.customization === 'object'
@@ -159,9 +153,22 @@ export async function POST(req: NextRequest) {
           ? body.description.trim().slice(0, 200)
           : undefined;
 
-  const environment =
-    matchedProject?.environment || (secretKey.includes('_LIVE-') ? 'live' : 'test');
+  const environment = matchedProject.environment;
   const txRef = providedTxRef || generateTxRef('bg_tx');
+  const workspaceState = loadWorkspaceState();
+  const memStore = getMemoryStore();
+  if (
+    workspaceState.transactions.some((t) => t.txRef === txRef) ||
+    memStore.transactions.has(txRef)
+  ) {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message: `Transaction reference ${txRef} already exists.`,
+      },
+      { status: 409 }
+    );
+  }
   const amount = Math.round(rawAmount * 100) / 100;
   const nowIso = new Date().toISOString();
 
@@ -205,16 +212,10 @@ export async function POST(req: NextRequest) {
     updatedAt: nowIso,
   };
 
-  if (matchedProject) {
-    registerApiInitializedTransaction(txRecord, session);
-    await flushWorkspacePersistence();
-  } else {
-    const store = getMemoryStore();
-    store.sessions.set(txRef, session);
-    store.transactions.set(txRef, txRecord);
-  }
+  registerApiInitializedTransaction(txRecord, session);
+  await flushWorkspacePersistence();
 
-  const origin = req.nextUrl.origin || process.env.APP_URL || 'http://localhost:3000';
+  const origin = getPublicRequestOrigin(req.headers, req.nextUrl.origin);
   const checkoutUrl = `${origin}/pay/${txRef}?session=${encodeURIComponent(signedToken)}`;
 
   return NextResponse.json(

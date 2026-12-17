@@ -12,6 +12,7 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
+  FileText,
   LogOut,
   PlusCircle,
   Receipt,
@@ -251,10 +252,40 @@ function AuthenticatedMobileApp() {
           });
           if (!res.ok) continue;
           const data = (await res.json()) as {
-            receipts?: Array<{ id: string; smsText: string; deviceId: string }>;
+            receipts?: Array<{
+              id: string;
+              smsText: string;
+              deviceId: string;
+              processed?: boolean;
+              matchStatus?: string;
+              matchReason?: string;
+            }>;
           };
           for (const rcpt of data.receipts ?? []) {
             if (processed.has(rcpt.id)) continue;
+            if (rcpt.processed === true) {
+              processed.add(rcpt.id);
+              try {
+                window.localStorage.setItem(
+                  processedKey,
+                  JSON.stringify(Array.from(processed).slice(-200))
+                );
+              } catch {
+                // ignore storage error
+              }
+              if (
+                rcpt.matchStatus === 'matched' ||
+                rcpt.matchStatus === 'amount_mismatch'
+              ) {
+                setNotice(
+                  `SMS synced for ${proj.name}: ${rcpt.matchReason || rcpt.matchStatus}`
+                );
+              }
+              continue;
+            }
+            if (rcpt.matchStatus) {
+              continue;
+            }
             processed.add(rcpt.id);
             try {
               window.localStorage.setItem(
@@ -1202,6 +1233,13 @@ function AuthenticatedMobileApp() {
                     >
                       <ExternalLink className="w-4 h-4" />
                       Open Full Merchant Console
+                    </Link>
+                    <Link
+                      href="/legal"
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors"
+                    >
+                      <FileText className="w-4 h-4" />
+                      Legal &amp; Compliance
                     </Link>
                     <button
                       type="button"

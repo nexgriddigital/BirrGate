@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   BookOpen,
   ExternalLink,
+  FileText,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -19,17 +20,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { SignInScreen } from './SignInScreen';
-import { OverviewView } from './OverviewView';
-import { ProjectsView } from './ProjectsView';
-import { TransactionsView } from './TransactionsView';
-import { AndroidVerifierView } from './AndroidVerifierView';
-import { ApiDocsView } from './ApiDocsView';
-import { SettingsView } from './SettingsView';
-import { CreateProjectModal } from './CreateProjectModal';
-import { CreatePaymentModal } from './CreatePaymentModal';
-import { AnimatedReceiptModal } from './AnimatedReceiptModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BrandLoadingScreen, BRAND_LOADING_MIN_MS } from './BrandLoadingScreen';
+import { LegalFooter } from './LegalFooter';
 import type {
   GatewayEnvironment,
   MerchantProject,
@@ -38,6 +31,49 @@ import type {
   TransactionRecord,
   WebhookLogRecord,
 } from '@/lib/types';
+
+const tabLoading = () => (
+  <div className="py-10">
+    <BrandLoadingScreen compact />
+  </div>
+);
+
+const OverviewView = dynamic(
+  () => import('./OverviewView').then((m) => m.OverviewView),
+  { ssr: false, loading: tabLoading }
+);
+const ProjectsView = dynamic(
+  () => import('./ProjectsView').then((m) => m.ProjectsView),
+  { ssr: false, loading: tabLoading }
+);
+const TransactionsView = dynamic(
+  () => import('./TransactionsView').then((m) => m.TransactionsView),
+  { ssr: false, loading: tabLoading }
+);
+const AndroidVerifierView = dynamic(
+  () => import('./AndroidVerifierView').then((m) => m.AndroidVerifierView),
+  { ssr: false, loading: tabLoading }
+);
+const ApiDocsView = dynamic(
+  () => import('./ApiDocsView').then((m) => m.ApiDocsView),
+  { ssr: false, loading: tabLoading }
+);
+const SettingsView = dynamic(
+  () => import('./SettingsView').then((m) => m.SettingsView),
+  { ssr: false, loading: tabLoading }
+);
+const CreateProjectModal = dynamic(
+  () => import('./CreateProjectModal').then((m) => m.CreateProjectModal),
+  { ssr: false }
+);
+const CreatePaymentModal = dynamic(
+  () => import('./CreatePaymentModal').then((m) => m.CreatePaymentModal),
+  { ssr: false }
+);
+const AnimatedReceiptModal = dynamic(
+  () => import('./AnimatedReceiptModal').then((m) => m.AnimatedReceiptModal),
+  { ssr: false }
+);
 
 export type ConsoleTab =
   | 'overview'
@@ -516,11 +552,31 @@ function AuthenticatedConsole() {
               id: string;
               smsText: string;
               deviceId: string;
+              processed?: boolean;
+              matchStatus?: string;
+              matchReason?: string;
             }>;
           };
           const incomingReceipts = data.receipts ?? [];
           for (const rcpt of incomingReceipts) {
             if (processed.has(rcpt.id)) continue;
+            if (rcpt.processed === true) {
+              processed.add(rcpt.id);
+              saveProcessed(processed);
+              if (
+                rcpt.matchStatus === 'matched' ||
+                rcpt.matchStatus === 'amount_mismatch'
+              ) {
+                setWorkspaceNotice(
+                  `Android device (${rcpt.deviceId}) synced for ${proj.name}: ${rcpt.matchReason || rcpt.matchStatus}`
+                );
+              }
+              continue;
+            }
+            if (rcpt.matchStatus) {
+              // Already evaluated server-side (e.g. ref_not_found buffered for out-of-order checkout submission)
+              continue;
+            }
             processed.add(rcpt.id);
             saveProcessed(processed);
             const outcome = await confirmSmsRef.current({
@@ -842,6 +898,17 @@ function AuthenticatedConsole() {
                   </span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 </Link>
+                <Link
+                  href="/legal"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <FileText className="w-4 h-4 shrink-0" />
+                    Legal &amp; Compliance
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                </Link>
                 <PWAInstallButton compact className="w-full" />
               </div>
             </div>
@@ -884,12 +951,7 @@ function AuthenticatedConsole() {
         {loadingWorkspace ? (
           <BrandLoadingScreen />
         ) : (
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          >
+          <div key={activeTab}>
             {activeTab === 'overview' && (
               <OverviewView
                 projects={projects}
@@ -971,9 +1033,11 @@ function AuthenticatedConsole() {
             {activeTab === 'settings' && (
               <SettingsView onWorkspaceReset={handleWorkspaceReset} />
             )}
-          </motion.div>
+          </div>
         )}
       </main>
+
+      <LegalFooter className="hidden md:block" />
 
       {/* Mobile Bottom Thumb-Zone Navigation */}
       <nav
@@ -1031,16 +1095,18 @@ function AuthenticatedConsole() {
         />
       )}
 
-      <AnimatedReceiptModal
-        receipt={activeReceipt}
-        open={Boolean(activeReceipt)}
-        shareUrl={
-          activeReceipt && typeof window !== 'undefined'
-            ? `${window.location.origin}/pay/${activeReceipt.txRef}`
-            : undefined
-        }
-        onClose={() => setActiveReceipt(null)}
-      />
+      {activeReceipt && (
+        <AnimatedReceiptModal
+          receipt={activeReceipt}
+          open={Boolean(activeReceipt)}
+          shareUrl={
+            typeof window !== 'undefined'
+              ? `${window.location.origin}/pay/${activeReceipt.txRef}`
+              : undefined
+          }
+          onClose={() => setActiveReceipt(null)}
+        />
+      )}
     </div>
   );
 }

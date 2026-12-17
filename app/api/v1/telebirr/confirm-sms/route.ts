@@ -7,23 +7,25 @@ import {
   getMemoryStore,
 } from '@/lib/server-gateway';
 import {
-  matchPaymentWithSms,
-  parseTelebirrSms,
-  type MatchCandidateTransaction,
-} from '@/lib/telebirr-parser';
-import {
-  issueVerifiedPublicReceiptFromSession,
-  issueVerifiedReceipt,
-} from '@/lib/receipts';
-import {
+  confirmExternalSms,
   ensureWorkspaceStoreReady,
+  findWorkspaceProjectByPairingCode,
+  findWorkspaceProjectBySecretKey,
   flushWorkspacePersistence,
-  loadWorkspaceState,
   persistIncomingSmsQueue,
-  syncExternalSmsUpdate,
 } from '@/lib/workspace-server';
 
 const PAIRING_CODE_PATTERN = /^BG-ANDR-[A-Z0-9]{8,32}$/;
+
+function projectStatusErrorMessage(status: string): string {
+  if (status === 'pending_approval') {
+    return 'Project is awaiting Master User (Amanueal_G) approval.';
+  }
+  if (status === 'rejected') {
+    return 'Project is rejected.';
+  }
+  return 'Project is paused and cannot process SMS confirmations.';
+}
 
 export async function GET(req: NextRequest) {
   await Promise.all([
@@ -39,6 +41,26 @@ export async function GET(req: NextRequest) {
         message: 'Valid X-Android-Pairing-Code header is required.',
       },
       { status: 401 }
+    );
+  }
+
+  const project = findWorkspaceProjectByPairingCode(pairingCode);
+  if (!project) {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message: 'Unrecognized Android pairing code.',
+      },
+      { status: 401 }
+    );
+  }
+  if (project.status !== 'active') {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message: projectStatusErrorMessage(project.status),
+      },
+      { status: 403 }
     );
   }
 
@@ -70,6 +92,54 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const secretProject = hasValidSecret && secretKey
+    ? await findWorkspaceProjectBySecretKey(secretKey)
+    : null;
+  if (hasValidSecret && !secretProject) {
+    return NextResponse.json(
+      { status: 'failed', message: 'Unrecognized Secret API Key.' },
+      { status: 401 }
+    );
+  }
+
+  const pairingProject = hasValidPairing
+    ? findWorkspaceProjectByPairingCode(pairingCode)
+    : null;
+  if (hasValidPairing && !pairingProject) {
+    return NextResponse.json(
+      { status: 'failed', message: 'Unrecognized Android pairing code.' },
+      { status: 401 }
+    );
+  }
+
+  if (secretProject && pairingProject && secretProject.id !== pairingProject.id) {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message: 'Secret API Key and Android pairing code belong to different projects.',
+      },
+      { status: 401 }
+    );
+  }
+
+  const authProject = secretProject || pairingProject;
+  if (!authProject) {
+    return NextResponse.json(
+      { status: 'failed', message: 'Authentication required.' },
+      { status: 401 }
+    );
+  }
+
+  if (authProject.status !== 'active') {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message: projectStatusErrorMessage(authProject.status),
+      },
+      { status: 403 }
+    );
+  }
+
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;
@@ -89,231 +159,96 @@ export async function POST(req: NextRequest) {
   }
 
   const senderAddress =
-    typeof body.sender_address === 'string' ? body.sender_address.trim().slice(0, 60) : 'telebirr';
+    typeof body.sender_address === 'string'
+      ? body.sender_address.trim().slice(0, 40)
+      : 'telebirr';
   const deviceId =
-    typeof body.device_id === 'string' ? body.device_id.trim().slice(0, 80) : 'android-telebirr-device';
+    typeof body.device_id === 'string'
+      ? body.device_id.trim().slice(0, 80)
+      : 'android-telebirr-device';
 
-  const parsed = parseTelebirrSms(smsText);
-  if (!parsed.ok) {
+  const result = await confirmExternalSms({
+    authProject,
+    smsText,
+    senderAddress,
+    deviceId,
+    verificationSource: 'api_sms',
+  });
+
+  if (!result.parsed.ok) {
     return NextResponse.json(
       {
         status: 'parse_error',
-        message: parsed.reason ?? 'Could not parse Telebirr SMS.',
-        parsed,
+        message: result.parsed.reason ?? 'Could not parse Telebirr SMS.',
+        parsed: result.parsed,
       },
       { status: 422 }
     );
   }
 
-  const state = loadWorkspaceState();
-  const store = getMemoryStore();
+  const queueKey = authProject.androidPairingCode;
+  if (queueKey) {
+    const store = getMemoryStore();
+    const existingList = store.incomingSms.get(queueKey) ?? [];
+    const parsedRef = result.parsed.referenceNumber ?? undefined;
+    const isHandled = result.match.matchStatus !== 'ref_not_found';
 
-  if (hasValidPairing) {
-    const pairedProject = state.projects.find(
-      (p) => p.androidPairingCode === pairingCode
+    const alreadyQueuedIdx = existingList.findIndex(
+      (item) =>
+        (parsedRef && item.parsedRefNumber === parsedRef) ||
+        item.smsText === smsText
     );
-    if (pairedProject && pairedProject.status !== 'active') {
-      return NextResponse.json(
+
+    if (alreadyQueuedIdx !== -1) {
+      const updatedList = [...existingList];
+      updatedList[alreadyQueuedIdx] = {
+        ...updatedList[alreadyQueuedIdx],
+        processed: updatedList[alreadyQueuedIdx].processed || isHandled,
+        matchStatus: isHandled
+          ? result.match.matchStatus
+          : updatedList[alreadyQueuedIdx].matchStatus,
+        matchedTxRef:
+          result.match.matchedTxRef ?? updatedList[alreadyQueuedIdx].matchedTxRef,
+        matchReason: result.match.reason,
+        parsedRefNumber: parsedRef ?? updatedList[alreadyQueuedIdx].parsedRefNumber,
+      };
+      store.incomingSms.set(queueKey, updatedList);
+    } else {
+      const receiptId = `rcpt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      const nextList = [
         {
-          status: 'failed',
-          message:
-            pairedProject.status === 'pending_approval'
-              ? 'Project is awaiting Master User approval.'
-              : 'Project is not active.',
+          id: receiptId,
+          pairingCode: queueKey,
+          smsText,
+          senderAddress,
+          deviceId,
+          receivedAt: new Date().toISOString(),
+          processed: isHandled,
+          matchStatus: result.match.matchStatus,
+          matchedTxRef: result.match.matchedTxRef,
+          matchReason: result.match.reason,
+          parsedRefNumber: parsedRef,
         },
-        { status: 403 }
-      );
+        ...existingList,
+      ].slice(0, 50);
+      store.incomingSms.set(queueKey, nextList);
     }
-
-    const existingList = store.incomingSms.get(pairingCode) ?? [];
-    const receiptId = `rcpt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-    const nextList = [
-      {
-        id: receiptId,
-        pairingCode,
-        smsText,
-        senderAddress,
-        deviceId,
-        receivedAt: new Date().toISOString(),
-      },
-      ...existingList,
-    ].slice(0, 50);
-    store.incomingSms.set(pairingCode, nextList);
     persistIncomingSmsQueue();
-  }
-
-  const extraCandidates: MatchCandidateTransaction[] = Array.isArray(body.candidates)
-    ? body.candidates
-        .filter((c): c is MatchCandidateTransaction => Boolean(c && typeof c.txRef === 'string'))
-        .slice(0, 50)
-    : [];
-
-  const candidateMap = new Map<string, MatchCandidateTransaction>();
-
-  // 1. Durable workspace transactions
-  for (const t of state.transactions) {
-    candidateMap.set(t.txRef, {
-      txRef: t.txRef,
-      projectId: t.projectId,
-      amount: t.amount,
-      status: t.status,
-      telebirrRefNumber: t.telebirrRefNumber,
-      customerName: t.customerName,
-    });
-  }
-
-  // 2. Active memory transactions
-  for (const t of store.transactions.values()) {
-    candidateMap.set(t.txRef, {
-      txRef: t.txRef,
-      projectId: t.projectId,
-      amount: t.amount,
-      status: t.status,
-      telebirrRefNumber: t.telebirrRefNumber,
-      customerName: t.customerName,
-    });
-  }
-
-  // 3. Checkout sessions
-  for (const s of store.sessions.values()) {
-    const existing = candidateMap.get(s.txRef);
-    candidateMap.set(s.txRef, {
-      txRef: s.txRef,
-      projectId: s.projectId,
-      amount: s.amount,
-      status: s.status,
-      telebirrRefNumber: s.telebirrRefNumber || existing?.telebirrRefNumber,
-      customerName: existing?.customerName,
-    });
-  }
-
-  // 4. Extra candidates from request body
-  for (const c of extraCandidates) {
-    if (!candidateMap.has(c.txRef)) {
-      candidateMap.set(c.txRef, c);
-    }
-  }
-
-  const match = matchPaymentWithSms(parsed, Array.from(candidateMap.values()));
-
-  let generatedReceipt = match.matchedTxRef ? store.receipts.get(match.matchedTxRef) : undefined;
-
-  if (match.matchedTxRef && (match.matchStatus === 'matched' || match.matchStatus === 'amount_mismatch')) {
-    const nextStatus = match.matchStatus === 'matched' ? 'paid' : 'amount_mismatch';
-    const nowIso = new Date().toISOString();
-    
-    // Update or populate session
-    let existingSession = store.sessions.get(match.matchedTxRef);
-    if (!existingSession) {
-      const tx = state.transactions.find((t) => t.txRef === match.matchedTxRef);
-      if (tx) {
-        existingSession = {
-          txRef: tx.txRef,
-          ownerId: tx.ownerId,
-          projectId: tx.projectId,
-          projectName: tx.projectName,
-          environment: tx.environment,
-          amount: tx.amount,
-          currency: 'ETB',
-          merchantTelebirrNumber: tx.telebirrPayToNumber,
-          merchantTelebirrName: tx.telebirrPayToName,
-          description: tx.description,
-          telebirrRefNumber: parsed.referenceNumber ?? tx.telebirrRefNumber,
-          status: nextStatus,
-          returnUrl: tx.returnUrl,
-          createdAt: tx.createdAt,
-          updatedAt: nowIso,
-          confirmedAt: nowIso,
-        };
-        store.sessions.set(match.matchedTxRef, existingSession);
-      }
-    } else if (!['paid', 'failed', 'expired'].includes(existingSession.status)) {
-      existingSession = {
-        ...existingSession,
-        status: nextStatus,
-        telebirrRefNumber: parsed.referenceNumber ?? existingSession.telebirrRefNumber,
-        confirmedAt: nowIso,
-        updatedAt: nowIso,
-      };
-      store.sessions.set(match.matchedTxRef, existingSession);
-    }
-
-    // Update or populate transaction
-    let existingTx = store.transactions.get(match.matchedTxRef);
-    if (!existingTx) {
-      const tx = state.transactions.find((t) => t.txRef === match.matchedTxRef);
-      if (tx) {
-        existingTx = {
-          ...tx,
-          status: nextStatus,
-          parsedSmsAmount: parsed.amount ?? undefined,
-          telebirrRefNumber: parsed.referenceNumber ?? tx.telebirrRefNumber,
-          confirmedAt: nowIso,
-          updatedAt: nowIso,
-        };
-        store.transactions.set(match.matchedTxRef, existingTx);
-      }
-    } else if (!['paid', 'failed', 'expired'].includes(existingTx.status)) {
-      existingTx = {
-        ...existingTx,
-        status: nextStatus,
-        parsedSmsAmount: parsed.amount ?? undefined,
-        telebirrRefNumber: parsed.referenceNumber ?? existingTx.telebirrRefNumber,
-        confirmedAt: nowIso,
-        updatedAt: nowIso,
-      };
-      store.transactions.set(match.matchedTxRef, existingTx);
-    }
-
-    // Update state.transactions directly
-    const txIndex = state.transactions.findIndex((t) => t.txRef === match.matchedTxRef);
-    if (txIndex !== -1) {
-      const tx = state.transactions[txIndex];
-      state.transactions[txIndex] = {
-        ...tx,
-        status: nextStatus,
-        parsedSmsAmount: parsed.amount ?? undefined,
-        telebirrRefNumber: parsed.referenceNumber ?? tx.telebirrRefNumber,
-        confirmedAt: nowIso,
-        updatedAt: nowIso,
-      };
-    }
-
-    if (nextStatus === 'paid' && !store.receipts.has(match.matchedTxRef)) {
-      if (existingTx && existingTx.status === 'paid') {
-        generatedReceipt = issueVerifiedReceipt(existingTx, {
-          verifiedByDeviceId: deviceId,
-          verificationSource: 'api_sms',
-          verifiedAt: nowIso,
-          createdAt: nowIso,
-        });
-        store.receipts.set(match.matchedTxRef, generatedReceipt);
-      } else if (existingSession && existingSession.status === 'paid') {
-        generatedReceipt = issueVerifiedPublicReceiptFromSession(existingSession);
-        generatedReceipt.verifiedByDeviceId = deviceId;
-        generatedReceipt.verificationSource = 'api_sms';
-        store.receipts.set(match.matchedTxRef, generatedReceipt);
-      }
-      if (generatedReceipt && !state.receipts.some((r) => r.txRef === match.matchedTxRef)) {
-        state.receipts = [generatedReceipt, ...state.receipts];
-      }
-    }
-
-    syncExternalSmsUpdate(match.matchedTxRef);
   }
 
   await flushWorkspacePersistence();
 
   return NextResponse.json({
-    status: match.matchStatus === 'matched' ? 'confirmed' : match.matchStatus,
-    message: match.reason,
-    parsed,
-    match,
+    status: result.match.matchStatus === 'matched' ? 'confirmed' : result.match.matchStatus,
+    message: result.match.reason,
+    parsed: result.parsed,
+    match: result.match,
     device_id: deviceId,
-    receipt: generatedReceipt
+    webhook_status: result.updatedTransaction?.webhookStatus ?? null,
+    receipt: result.receipt
       ? {
-          receipt_number: generatedReceipt.receiptNumber,
-          disclaimer: generatedReceipt.disclaimerText,
+          receipt_number: result.receipt.receiptNumber,
+          disclaimer: result.receipt.disclaimerText,
         }
       : null,
   });

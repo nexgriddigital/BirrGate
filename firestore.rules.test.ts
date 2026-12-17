@@ -63,3 +63,14 @@ test('Receipts: immutable, paid-only verification gate, and locked disclaimer en
   assert.equal(blueprint.entities.Receipt.properties.androidPairingCode, undefined);
 });
 
+test('Server-only KV store: birrgate_kv forbids all direct client reads and writes', () => {
+  const kvBlockMatch = rulesText.match(/match \/birrgate_kv\/\{key\}\s*\{[\s\S]*?\}/);
+  assert.ok(kvBlockMatch, 'Missing match /birrgate_kv/{key} block');
+  const kvBlock = kvBlockMatch[0];
+  assert.ok(kvBlock.includes('allow read, write: if false;'));
+  assert.equal(kvBlock.includes('allow get'), false);
+  assert.equal(kvBlock.includes('allow create'), false);
+  assert.equal(kvBlock.includes('allow update'), false);
+});
+
+

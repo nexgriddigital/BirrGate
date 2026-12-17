@@ -1,4 +1,3 @@
-import { jsPDF } from 'jspdf';
 import { formatEtb } from './api-keys';
 import { RECEIPT_DISCLAIMER } from './receipts';
 import type { ReceiptRecord } from './types';
@@ -18,7 +17,8 @@ function formatReceiptTimestamp(iso: string): string {
   }
 }
 
-export function downloadReceiptPdf(receipt: ReceiptRecord): void {
+export async function downloadReceiptPdf(receipt: ReceiptRecord): Promise<void> {
+  const { jsPDF } = await import('jspdf');
   // 80mm thermal receipt roll width, generous height
   const doc = new jsPDF({
     orientation: 'portrait',

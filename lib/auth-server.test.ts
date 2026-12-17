@@ -25,13 +25,17 @@ import {
 import {
   approveWorkspaceProject,
   claimWorkspaceProjectSecret,
+  confirmExternalSms,
   confirmWorkspaceSms,
   createWorkspacePayment,
   createWorkspaceProject,
   deleteWorkspaceProject,
+  findWorkspaceProjectByPairingCode,
   findWorkspaceProjectBySecretKey,
   getWorkspaceSnapshotForUser,
   loadWorkspaceState,
+  persistIncomingSmsQueue,
+  reconcilePendingIncomingSmsForTx,
   registerApiInitializedTransaction,
   rejectWorkspaceProject,
   resetWorkspaceState,
@@ -42,6 +46,17 @@ import {
   updateWorkspaceProjectWebhook,
 } from './workspace-server';
 import { getGatewaySettings } from './auth-server';
+import {
+  getMemoryStore,
+  getPublicRequestOrigin,
+  isSafePublicHttpUrl,
+} from './server-gateway';
+import {
+  getPersistenceBackend,
+  isDatabasePersistenceEnabled,
+  isValidKvKey,
+  readKvJson,
+} from './db-persistence';
 
 function setupIsolatedDataDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'birrgate-auth-test-'));
@@ -601,6 +616,8 @@ test('webhook secrets, project webhook configuration, and API-initialized transa
       'https://override.example/api/payments/webhook'
     );
     assert.equal(smsResult.webhookLog?.event, 'charge.success');
+    assert.equal(smsResult.updatedTransaction?.webhookStatus, 'pending');
+    assert.equal(smsResult.webhookLog?.httpStatus, 0);
   } finally {
     resetWorkspaceState();
     resetWorkspaceStoreCacheForTests();
@@ -609,5 +626,267 @@ test('webhook secrets, project webhook configuration, and API-initialized transa
     resetAuthStoreCacheForTests();
   }
 });
+
+test('isSafePublicHttpUrl blocks private/IPv6/metadata URLs and getPublicRequestOrigin prefers forwarded headers', () => {
+  assert.equal(isSafePublicHttpUrl('https://journal.example/webhook'), true);
+  assert.equal(isSafePublicHttpUrl('https://fcm.googleapis.com/fcm/send'), true);
+  assert.equal(isSafePublicHttpUrl('http://localhost:3000/hook'), false);
+  assert.equal(isSafePublicHttpUrl('http://sub.localhost/hook'), false);
+  assert.equal(isSafePublicHttpUrl('http://127.0.0.2/hook'), false);
+  assert.equal(isSafePublicHttpUrl('http://169.254.169.254/latest/meta-data/'), false);
+  assert.equal(isSafePublicHttpUrl('http://169.254.10.1/'), false);
+  assert.equal(isSafePublicHttpUrl('http://100.64.0.1/'), false);
+  assert.equal(isSafePublicHttpUrl('http://metadata.google.internal/'), false);
+  assert.equal(isSafePublicHttpUrl('http://[::1]:8080/hook'), false);
+  assert.equal(isSafePublicHttpUrl('http://[fe80::1]/hook'), false);
+  assert.equal(isSafePublicHttpUrl('http://[fd12:3456::1]/hook'), false);
+  assert.equal(isSafePublicHttpUrl('http://[::ffff:127.0.0.1]/hook'), false);
+  assert.equal(isSafePublicHttpUrl('https://user:pass@journal.example/hook'), false);
+  assert.equal(isSafePublicHttpUrl('javascript:alert(1)'), false);
+
+  const prevAppUrl = process.env.APP_URL;
+  try {
+    process.env.APP_URL = 'https://gateway.example.com/some-path';
+    const localHeaders = new Headers({ host: 'localhost:3000' });
+    assert.equal(
+      getPublicRequestOrigin(localHeaders, 'http://localhost:3000'),
+      'https://gateway.example.com'
+    );
+
+    const ipv6LocalHeaders = new Headers({ host: '[::1]:3000' });
+    assert.equal(
+      getPublicRequestOrigin(ipv6LocalHeaders, 'http://localhost:3000'),
+      'https://gateway.example.com'
+    );
+
+    const proxiedHeaders = new Headers({
+      host: 'localhost:3000',
+      'x-forwarded-host': 'pay.merchant.example',
+      'x-forwarded-proto': 'https',
+    });
+    assert.equal(
+      getPublicRequestOrigin(proxiedHeaders, 'http://localhost:3000'),
+      'https://pay.merchant.example'
+    );
+  } finally {
+    if (prevAppUrl === undefined) {
+      delete process.env.APP_URL;
+    } else {
+      process.env.APP_URL = prevAppUrl;
+    }
+  }
+});
+
+test('confirmExternalSms persists, logs confirmation, respects autoIssueReceiptOnSmsMatch, enforces scoping, and reconciles out-of-order SMS', async () => {
+  const dir = setupIsolatedDataDir();
+  const prevMasterPw = process.env.MASTER_ADMIN_PASSWORD;
+  process.env.MASTER_ADMIN_PASSWORD = 'IsolatedTestMaster!42';
+  try {
+    resetAuthStoreCacheForTests();
+    resetWorkspaceStoreCacheForTests();
+    resetWorkspaceState();
+
+    const masterLogin = authenticateWithCredentials(
+      MASTER_USERNAME,
+      'IsolatedTestMaster!42'
+    );
+    assert.equal(masterLogin.ok, true);
+    if (!masterLogin.ok) return;
+    const masterRecord = verifySessionToken(masterLogin.token);
+    assert.ok(masterRecord);
+    if (!masterRecord) return;
+
+    const projA = await createWorkspaceProject(toPublicUser(masterRecord), {
+      name: 'Nocturne Events',
+      environment: 'live',
+      telebirrNumber: '0911000111',
+      telebirrAccountName: 'Nocturne PLC',
+      webhookUrl: 'https://nocturne.example/webhook',
+    });
+
+    // Separate operator project with different Telebirr number
+    const opRes = createUserByMaster(masterRecord, {
+      name: 'Other Op',
+      username: 'other_op',
+      password: 'OtherOpPassword!99',
+      role: 'operator',
+    });
+    assert.equal(opRes.ok, true);
+    if (!opRes.ok) return;
+    const projBDraft = await createWorkspaceProject(opRes.user, {
+      name: 'Other Store',
+      environment: 'live',
+      telebirrNumber: '0922999888',
+      telebirrAccountName: 'Other PLC',
+    });
+    const projB = await approveWorkspaceProject(
+      toPublicUser(masterRecord),
+      projBDraft.project.id
+    );
+
+    // Pairing code lookup works and rejects unknown codes
+    assert.equal(
+      findWorkspaceProjectByPairingCode(projA.project.androidPairingCode)?.id,
+      projA.project.id
+    );
+    assert.equal(findWorkspaceProjectByPairingCode('BG-ANDR-UNKNOWN12345'), null);
+
+    // Disable auto-issue receipt
+    const toggleOff = updateGatewaySettingsByMaster(masterRecord, {
+      autoIssueReceiptOnSmsMatch: false,
+    });
+    assert.equal(toggleOff.ok, true);
+
+    const tx1 = createWorkspacePayment(toPublicUser(masterRecord), {
+      projectId: projA.project.id,
+      amount: 50,
+      customerName: 'Hana Tesfaye',
+    });
+    const nowIso = new Date().toISOString();
+    syncPublicCheckoutSubmission(tx1.txRef, 'DLG6NG1A6K', nowIso);
+
+    // Unrelated operator project cannot confirm projA's transaction
+    const crossAttempt = await confirmExternalSms({
+      authProject: projB.updated,
+      smsText:
+        'Dear Customer, You have received ETB 50.00 from Hana Tesfaye on 16/12/2026 10:00:00. Your transaction number is DLG6NG1A6K.',
+      deviceId: 'rogue-device',
+    });
+    assert.equal(crossAttempt.match.matchStatus, 'ref_not_found');
+
+    // Authorized project confirms tx1
+    const okAttempt = await confirmExternalSms({
+      authProject: projA.project,
+      smsText:
+        'Dear Customer, You have received ETB 50.00 from Hana Tesfaye on 16/12/2026 10:00:00. Your transaction number is DLG6NG1A6K.',
+      deviceId: 'pixel-verifier-1',
+    });
+    assert.equal(okAttempt.match.matchStatus, 'matched');
+    assert.equal(okAttempt.updatedTransaction?.status, 'paid');
+    assert.equal(okAttempt.updatedTransaction?.webhookStatus, 'pending');
+    assert.equal(okAttempt.webhookLog?.httpStatus, 0);
+    assert.equal(okAttempt.receipt, undefined);
+
+    // Reload from disk to verify persistence truly ran
+    resetWorkspaceStoreCacheForTests();
+    const reloaded = loadWorkspaceState();
+    const persistedTx1 = reloaded.transactions.find((t) => t.txRef === tx1.txRef);
+    assert.equal(persistedTx1?.status, 'paid');
+    assert.ok(
+      reloaded.smsConfirmations.some(
+        (c) => c.txRef === tx1.txRef && c.matchStatus === 'matched'
+      )
+    );
+    assert.ok(reloaded.webhookLogs.some((w) => w.txRef === tx1.txRef));
+    assert.equal(reloaded.receipts.length, 0);
+
+    // Re-enable auto-issue receipt and test out-of-order SMS arrival
+    updateGatewaySettingsByMaster(masterRecord, {
+      autoIssueReceiptOnSmsMatch: true,
+    });
+    const tx2 = createWorkspacePayment(toPublicUser(masterRecord), {
+      projectId: projA.project.id,
+      amount: 120,
+      customerName: 'Mikiyas Bekele',
+    });
+    const sms2 =
+      'Dear Customer, You have received ETB 120.00 from Mikiyas Bekele on 16/12/2026 11:00:00. Your transaction number is EARLYREF99.';
+    const earlyAttempt = await confirmExternalSms({
+      authProject: projA.project,
+      smsText: sms2,
+      deviceId: 'pixel-verifier-1',
+    });
+    assert.equal(earlyAttempt.match.matchStatus, 'ref_not_found');
+
+    const store = getMemoryStore();
+    store.incomingSms.set(projA.project.androidPairingCode, [
+      {
+        id: 'rcpt_early_1',
+        pairingCode: projA.project.androidPairingCode,
+        smsText: sms2,
+        senderAddress: 'telebirr',
+        deviceId: 'pixel-verifier-1',
+        receivedAt: nowIso,
+        processed: false,
+        matchStatus: 'ref_not_found',
+        parsedRefNumber: 'EARLYREF99',
+      },
+    ]);
+    persistIncomingSmsQueue();
+
+    // Customer submits reference AFTER SMS arrived
+    syncPublicCheckoutSubmission(tx2.txRef, 'EARLYREF99', nowIso);
+    const reconciled = await reconcilePendingIncomingSmsForTx(tx2.txRef);
+    assert.equal(reconciled.matched, true);
+    assert.ok(reconciled.receipt?.receiptNumber);
+
+    const afterState = loadWorkspaceState();
+    assert.equal(
+      afterState.transactions.find((t) => t.txRef === tx2.txRef)?.status,
+      'paid'
+    );
+    assert.equal(
+      store.incomingSms.get(projA.project.androidPairingCode)?.[0]?.processed,
+      true
+    );
+  } finally {
+    if (prevMasterPw === undefined) {
+      delete process.env.MASTER_ADMIN_PASSWORD;
+    } else {
+      process.env.MASTER_ADMIN_PASSWORD = prevMasterPw;
+    }
+    resetWorkspaceState();
+    resetWorkspaceStoreCacheForTests();
+    fs.rmSync(dir, { recursive: true, force: true });
+    delete process.env.BIRRGATE_DATA_DIR;
+    resetAuthStoreCacheForTests();
+  }
+});
+
+test('db-persistence validates KV keys and selects backend by env precedence', async () => {
+  assert.equal(isValidKvKey('auth_state'), true);
+  assert.equal(isValidKvKey('workspace-state'), true);
+  assert.equal(isValidKvKey('gateway_signing_secret'), true);
+  assert.equal(isValidKvKey(''), false);
+  assert.equal(isValidKvKey('../secret'), false);
+  assert.equal(isValidKvKey('a/b'), false);
+  assert.equal(isValidKvKey('has space'), false);
+  assert.equal(isValidKvKey('k'.repeat(129)), false);
+
+  await assert.rejects(() => readKvJson('../bad'), /Invalid persistence key format\./);
+
+  const prevDataDir = process.env.BIRRGATE_DATA_DIR;
+  const prevDbUrl = process.env.DATABASE_URL;
+  const prevDisableFs = process.env.BIRRGATE_DISABLE_FIRESTORE;
+  try {
+    process.env.BIRRGATE_DATA_DIR = '/tmp/birrgate-isolated';
+    delete process.env.DATABASE_URL;
+    delete process.env.BIRRGATE_DISABLE_FIRESTORE;
+    assert.equal(getPersistenceBackend(), 'none');
+    assert.equal(isDatabasePersistenceEnabled(), false);
+
+    delete process.env.BIRRGATE_DATA_DIR;
+    process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/birrgate';
+    assert.equal(getPersistenceBackend(), 'postgres');
+    assert.equal(isDatabasePersistenceEnabled(), true);
+
+    delete process.env.DATABASE_URL;
+    process.env.BIRRGATE_DISABLE_FIRESTORE = 'true';
+    assert.equal(getPersistenceBackend(), 'none');
+    assert.equal(isDatabasePersistenceEnabled(), false);
+
+    delete process.env.BIRRGATE_DISABLE_FIRESTORE;
+    assert.equal(getPersistenceBackend(), 'firestore');
+    assert.equal(isDatabasePersistenceEnabled(), true);
+  } finally {
+    if (prevDataDir === undefined) delete process.env.BIRRGATE_DATA_DIR;
+    else process.env.BIRRGATE_DATA_DIR = prevDataDir;
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+    if (prevDisableFs === undefined) delete process.env.BIRRGATE_DISABLE_FIRESTORE;
+    else process.env.BIRRGATE_DISABLE_FIRESTORE = prevDisableFs;
+  }
+});
+
 
 

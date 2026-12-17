@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
 import { useAuth } from './AuthProvider';
+import { LegalFooter } from './LegalFooter';
 
 export function SignInScreen() {
   const { login, authError } = useAuth();
@@ -149,9 +150,7 @@ export function SignInScreen() {
         </div>
       </div>
 
-      <footer className="text-center text-[11px] text-slate-400 pt-6">
-        BirrGate · Nexgrid Digital Systems
-      </footer>
+      <LegalFooter compact className="pt-6" />
     </div>
   );
 }

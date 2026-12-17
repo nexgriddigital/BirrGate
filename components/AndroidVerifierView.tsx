@@ -6,6 +6,7 @@ import { Check, Copy, ExternalLink, Receipt, Smartphone } from 'lucide-react';
 import { copyTextSafely } from '@/lib/clipboard';
 import { parseTelebirrSms } from '@/lib/telebirr-parser';
 import { formatEtb } from '@/lib/api-keys';
+import { useGatewayOrigin } from '@/hooks/useGatewayApiBaseUrl';
 import { SmsMatchStatusText } from './StatusIndicator';
 import type {
   MerchantProject,
@@ -193,6 +194,8 @@ export function AndroidVerifierView({
     }
   };
 
+  const gatewayOrigin = useGatewayOrigin();
+
   const kotlinSnippet = `// 1) Push incoming Telebirr SMS -> BirrGate POST /api/v1/telebirr/confirm-sms
 //    Auth: X-Android-Pairing-Code OR Authorization: Bearer BG-SECK_...
 val payload = JSONObject().apply {
@@ -201,14 +204,14 @@ val payload = JSONObject().apply {
     put("device_id", Build.MODEL)
 }
 val request = Request.Builder()
-    .url("https://your-gateway-host/api/v1/telebirr/confirm-sms")
+    .url("${gatewayOrigin}/api/v1/telebirr/confirm-sms")
     .addHeader("X-Android-Pairing-Code", "${targetProject?.androidPairingCode || 'BG-ANDR-XXXX'}")
     .addHeader("Content-Type", "application/json")
     .post(payload.toString().toRequestBody("application/json".toMediaType()))
     .build()
 
 // Expected JSON response statuses:
-// "confirmed" | "amount_mismatch" | "duplicate" | "unmatched" | "parse_error"
+// "confirmed" | "amount_mismatch" | "duplicate" | "ref_not_found" | "parse_error"
 // When confirmed & autoIssueReceiptOnSmsMatch=true:
 // response.optJSONObject("receipt") -> { receipt_number, disclaimer }
 
@@ -614,8 +617,18 @@ val request = Request.Builder()
                     <span className="text-xs font-semibold text-slate-900">
                       {log.event}
                     </span>
-                    <span className="text-xs font-mono text-emerald-700">
-                      HTTP {log.httpStatus}
+                    <span
+                      className={`text-xs font-mono ${
+                        log.httpStatus >= 200 && log.httpStatus < 300
+                          ? 'text-emerald-700'
+                          : log.httpStatus === 0
+                            ? 'text-amber-700'
+                            : 'text-rose-700'
+                      }`}
+                    >
+                      {log.httpStatus === 0
+                        ? 'Pending / Failed'
+                        : `HTTP ${log.httpStatus}`}
                     </span>
                   </div>
                   <p className="text-xs font-mono text-slate-600 truncate">

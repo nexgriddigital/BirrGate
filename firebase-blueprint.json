@@ -594,7 +594,7 @@
     },
     "BirrGateKvRecord": {
       "title": "BirrGateKvRecord",
-      "description": "Durable server-side key-value record maintaining persistent gateway state, users, and projects across git pushes and redeployments.",
+      "description": "Server-only key-value record for persistent gateway state, users, and projects. Client access is denied in Firestore rules; accessible only via trusted server-side Admin SDK.",
       "type": "object",
       "properties": {
         "key": {
@@ -642,7 +642,7 @@
     },
     "/birrgate_kv/{key}": {
       "schema": { "$ref": "#/entities/BirrGateKvRecord" },
-      "description": "Durable cloud Firestore storage for BirrGate auth users, workspace projects, and gateway configuration."
+      "description": "Server-only Firestore storage for BirrGate auth users, workspace projects, and gateway configuration (client reads/writes denied; Admin SDK only)."
     }
   }
 }

@@ -207,14 +207,6 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
-    function isValidKv(data) {
-      return data.keys().hasAll(['key', 'value', 'updatedAt'])
-        && data.keys().hasOnly(['key', 'value', 'updatedAt'])
-        && isValidId(data.key)
-        && data.value is string && data.value.size() <= 1000000
-        && data.updatedAt is timestamp;
-    }
-
     match /projects/{projectId} {
       allow get: if isValidId(projectId) && isOwner(existing().ownerId);
       allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
@@ -358,13 +350,9 @@ service cloud.firestore {
     }
 
     match /birrgate_kv/{key} {
-      allow get: if isValidId(key);
-      allow list: if false;
-      allow create, update: if isValidId(key)
-        && isValidKv(incoming())
-        && incoming().key == key
-        && incoming().updatedAt == request.time;
-      allow delete: if false;
+      // Server-only state (auth hashes, secrets, workspace snapshots).
+      // Direct client reads and writes are forbidden; only trusted server Admin SDK access is allowed.
+      allow read, write: if false;
     }
 
     match /test/{docId} {

@@ -27,6 +27,7 @@ import {
   BrandLoadingScreen,
   BRAND_LOADING_MIN_MS,
 } from '@/components/BrandLoadingScreen';
+import { LegalFooter } from '@/components/LegalFooter';
 
 const SANDBOX_STORAGE_KEY = 'birrgate_sandbox_v2';
 
@@ -79,6 +80,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
   const [error, setError] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [isPolling, setIsPolling] = useState(false);
+  const [editingRef, setEditingRef] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -112,34 +114,38 @@ function CheckoutContent({ txRef }: { txRef: string }) {
 
     // 3. Check local sandbox state
     if (typeof window !== 'undefined') {
-      const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as SandboxState;
-        const tx = parsed.transactions?.find((t) => t.txRef === txRef);
-        if (tx) {
-          return {
-            session: {
-              txRef: tx.txRef,
-              ownerId: tx.ownerId,
-              projectId: tx.projectId,
-              projectName: tx.projectName,
-              environment: tx.environment,
-              amount: tx.amount,
-              currency: 'ETB' as const,
-              merchantTelebirrNumber: tx.telebirrPayToNumber,
-              merchantTelebirrName: tx.telebirrPayToName,
-              description: tx.description,
-              telebirrRefNumber: tx.telebirrRefNumber,
-              status: tx.status,
-              returnUrl: tx.returnUrl,
-              createdAt: tx.createdAt,
-              updatedAt: tx.updatedAt,
-              submittedAt: tx.submittedAt,
-              confirmedAt: tx.confirmedAt,
-            },
-            source: 'sandbox' as const,
-          };
+      try {
+        const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as SandboxState;
+          const tx = parsed.transactions?.find((t) => t.txRef === txRef);
+          if (tx) {
+            return {
+              session: {
+                txRef: tx.txRef,
+                ownerId: tx.ownerId,
+                projectId: tx.projectId,
+                projectName: tx.projectName,
+                environment: tx.environment,
+                amount: tx.amount,
+                currency: 'ETB' as const,
+                merchantTelebirrNumber: tx.telebirrPayToNumber,
+                merchantTelebirrName: tx.telebirrPayToName,
+                description: tx.description,
+                telebirrRefNumber: tx.telebirrRefNumber,
+                status: tx.status,
+                returnUrl: tx.returnUrl,
+                createdAt: tx.createdAt,
+                updatedAt: tx.updatedAt,
+                submittedAt: tx.submittedAt,
+                confirmedAt: tx.confirmedAt,
+              },
+              source: 'sandbox' as const,
+            };
+          }
         }
+      } catch {
+        // Ignore corrupt localStorage sandbox data
       }
     }
 
@@ -195,6 +201,16 @@ function CheckoutContent({ txRef }: { txRef: string }) {
         const result = await fetchSessionData();
         if (!active) return;
         if (result.session) {
+          const isTerminal =
+            result.session.status === 'paid' ||
+            result.session.status === 'failed' ||
+            result.session.status === 'expired';
+          if (editingRef && !isTerminal) {
+            return;
+          }
+          if (isTerminal && editingRef) {
+            setEditingRef(false);
+          }
           setSession((prev) => {
             if (!prev) return result.session;
             if (
@@ -223,7 +239,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
       active = false;
       window.clearInterval(interval);
     };
-  }, [sessionStatus, fetchSessionData, source]);
+  }, [sessionStatus, fetchSessionData, source, editingRef]);
 
   const handleSubmitRef = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -257,6 +273,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
           throw new Error(data.error || 'Unable to submit Telebirr reference.');
         }
         setSession(data.session);
+        setEditingRef(false);
       } else if (source === 'firestore') {
         await submitCustomerTelebirrRef(txRef, normalized);
         setSession({
@@ -266,22 +283,27 @@ function CheckoutContent({ txRef }: { txRef: string }) {
           submittedAt: nowIso,
           updatedAt: nowIso,
         });
+        setEditingRef(false);
       } else if (source === 'sandbox' && typeof window !== 'undefined') {
-        const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as SandboxState;
-          parsed.transactions = parsed.transactions.map((t) =>
-            t.txRef === txRef
-              ? {
-                  ...t,
-                  telebirrRefNumber: normalized,
-                  status: 'submitted_for_confirmation',
-                  submittedAt: nowIso,
-                  updatedAt: nowIso,
-                }
-              : t
-          );
-          window.localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(parsed));
+        try {
+          const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as SandboxState;
+            parsed.transactions = parsed.transactions.map((t) =>
+              t.txRef === txRef
+                ? {
+                    ...t,
+                    telebirrRefNumber: normalized,
+                    status: 'submitted_for_confirmation',
+                    submittedAt: nowIso,
+                    updatedAt: nowIso,
+                  }
+                : t
+            );
+            window.localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(parsed));
+          }
+        } catch {
+          // Ignore corrupt localStorage sandbox data
         }
         setSession({
           ...session,
@@ -290,6 +312,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
           submittedAt: nowIso,
           updatedAt: nowIso,
         });
+        setEditingRef(false);
       }
     } catch (err) {
       setError(
@@ -479,6 +502,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                     type="button"
                     onClick={() => {
                       if (session) {
+                        setEditingRef(true);
                         setTelebirrRefInput(session.telebirrRefNumber || '');
                         setSession({
                           ...session,
@@ -582,24 +606,52 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                   >
                     {submitting ? 'Submitting Reference...' : 'Confirm I Have Paid'}
                   </button>
+
+                  <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+                    Payments go directly to the merchant&apos;s Telebirr account. By submitting, you agree to our{' '}
+                    <Link
+                      href="/legal/terms"
+                      className="text-slate-700 underline underline-offset-2 hover:text-emerald-800"
+                    >
+                      Terms
+                    </Link>
+                    ,{' '}
+                    <Link
+                      href="/legal/privacy"
+                      className="text-slate-700 underline underline-offset-2 hover:text-emerald-800"
+                    >
+                      Privacy Policy
+                    </Link>
+                    , and{' '}
+                    <Link
+                      href="/legal/disclaimer"
+                      className="text-slate-700 underline underline-offset-2 hover:text-emerald-800"
+                    >
+                      Disclaimer
+                    </Link>
+                    .
+                  </p>
                 </form>
               </div>
             )}
           </div>
         )}
 
-        <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
-          <div className="w-5 h-5 rounded overflow-hidden border border-slate-200 bg-white p-0.5 shrink-0">
-            <Image
-              src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
-              alt="BirrGate"
-              width={20}
-              height={20}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-contain"
-            />
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+            <div className="w-5 h-5 rounded overflow-hidden border border-slate-200 bg-white p-0.5 shrink-0">
+              <Image
+                src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
+                alt="BirrGate"
+                width={20}
+                height={20}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <span>Independent verification by BirrGate · Not affiliated with Telebirr</span>
           </div>
-          <span>Secured by BirrGate · Telebirr Payment Gateway</span>
+          <LegalFooter compact showBrand={false} />
         </div>
       </div>
     </div>

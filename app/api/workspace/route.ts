@@ -17,6 +17,7 @@ import {
   ensureWorkspaceStoreReady,
   flushWorkspacePersistence,
   getWorkspaceSnapshotForUser,
+  loadWorkspaceState,
   rejectWorkspaceProject,
   rotateWorkspaceProjectKeys,
   toggleWorkspaceProjectStatus,
@@ -198,7 +199,7 @@ export async function POST(req: NextRequest) {
       }
 
       case 'confirm_sms': {
-        const outcome = confirmWorkspaceSms(publicActor, {
+        const { deliveryPromise, ...outcome } = confirmWorkspaceSms(publicActor, {
           projectId: typeof body.projectId === 'string' ? body.projectId : '',
           smsText: typeof body.smsText === 'string' ? body.smsText : '',
           deviceId: typeof body.deviceId === 'string' ? body.deviceId : undefined,
@@ -208,6 +209,21 @@ export async function POST(req: NextRequest) {
               ? body.verificationSource
               : 'android_sms',
         });
+        if (deliveryPromise) {
+          await deliveryPromise;
+          const latest = loadWorkspaceState();
+          if (outcome.updatedTransaction) {
+            outcome.updatedTransaction =
+              latest.transactions.find(
+                (t) => t.txRef === outcome.updatedTransaction!.txRef
+              ) ?? outcome.updatedTransaction;
+          }
+          if (outcome.webhookLog) {
+            outcome.webhookLog =
+              latest.webhookLogs.find((l) => l.id === outcome.webhookLog!.id) ??
+              outcome.webhookLog;
+          }
+        }
         await flushWorkspacePersistence();
         return NextResponse.json(outcome);
       }

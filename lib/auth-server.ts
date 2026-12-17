@@ -228,13 +228,13 @@ function loadAuthState(): AuthStoreState {
   const fromBackup = tryReadAuthFile(`${filePath}.bak`);
   if (fromBackup) {
     globalThis.__birrgateAuthStore = fromBackup;
-    persistAuthState(fromBackup);
+    persistAuthStateToFile(fromBackup);
     return fromBackup;
   }
 
   const initial = createInitialAuthState();
   globalThis.__birrgateAuthStore = initial;
-  persistAuthState(initial);
+  persistAuthStateToFile(initial);
   return initial;
 }
 

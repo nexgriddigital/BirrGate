@@ -54,6 +54,18 @@
     margin: 0 auto !important;
   }
 
+  body:has(#birrgate-printable-legal) * {
+    visibility: visible !important;
+  }
+
+  #birrgate-printable-legal {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+  }
+
   .no-print {
     display: none !important;
   }

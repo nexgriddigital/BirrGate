@@ -31,6 +31,8 @@ import {
   matchPaymentWithSms,
   normalizeTelebirrRef,
   parseTelebirrSms,
+  type ParsedTelebirrSms,
+  type SmsMatchResult,
 } from './telebirr-parser';
 import type {
   AuthUser,
@@ -202,7 +204,7 @@ export function loadWorkspaceState(): WorkspaceState {
   if (fromBackup) {
     globalThis.__birrgateWorkspaceStore = fromBackup;
     syncWorkspaceToMemoryStore(fromBackup);
-    persistWorkspace(fromBackup);
+    persistWorkspaceToFile(fromBackup);
     return fromBackup;
   }
 
@@ -215,7 +217,7 @@ export function loadWorkspaceState(): WorkspaceState {
     pendingSecretReveals: {},
   };
   globalThis.__birrgateWorkspaceStore = initial;
-  persistWorkspace(initial);
+  persistWorkspaceToFile(initial);
   return initial;
 }
 
@@ -373,37 +375,36 @@ async function deliverSignedWebhook(params: {
   if (process.env.BIRRGATE_DATA_DIR) {
     return;
   }
-  if (!isSafePublicHttpUrl(params.targetUrl)) {
-    return;
-  }
 
   let httpStatus = 0;
-  try {
-    const signature = params.secret
-      ? crypto
-          .createHmac('sha256', params.secret)
-          .update(params.payloadJson)
-          .digest('hex')
-      : '';
-    const res = await fetch(params.targetUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(signature
-          ? {
-              'Chapa-Signature': signature,
-              'x-chapa-signature': signature,
-              'X-BirrGate-Signature': signature,
-            }
-          : {}),
-        'X-BirrGate-Event': params.event,
-      },
-      body: params.payloadJson,
-      signal: AbortSignal.timeout(4000),
-    });
-    httpStatus = res.status;
-  } catch {
-    httpStatus = 0;
+  if (isSafePublicHttpUrl(params.targetUrl)) {
+    try {
+      const signature = params.secret
+        ? crypto
+            .createHmac('sha256', params.secret)
+            .update(params.payloadJson)
+            .digest('hex')
+        : '';
+      const res = await fetch(params.targetUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(signature
+            ? {
+                'Chapa-Signature': signature,
+                'x-chapa-signature': signature,
+                'X-BirrGate-Signature': signature,
+              }
+            : {}),
+          'X-BirrGate-Event': params.event,
+        },
+        body: params.payloadJson,
+        signal: AbortSignal.timeout(4000),
+      });
+      httpStatus = res.status;
+    } catch {
+      httpStatus = 0;
+    }
   }
 
   const state = loadWorkspaceState();
@@ -414,110 +415,262 @@ async function deliverSignedWebhook(params: {
   state.transactions = state.transactions.map((t) =>
     t.txRef === params.txRef ? { ...t, webhookStatus: nextStatus } : t
   );
+  const mem = getMemoryStore();
+  const memTx = mem.transactions.get(params.txRef);
+  if (memTx) {
+    mem.transactions.set(params.txRef, { ...memTx, webhookStatus: nextStatus });
+  }
   persistWorkspace(state);
 }
 
-export function syncExternalSmsUpdate(txRef: string): void {
+function safeTimingEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function normalizePhoneDigits(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if ((digits.startsWith('09') || digits.startsWith('07')) && digits.length === 10) {
+    return `251${digits.slice(1)}`;
+  }
+  return digits;
+}
+
+function getAllowedProjectIdsForSmsAuth(
+  authProject: MerchantProject,
+  projects: MerchantProject[]
+): Set<string> {
+  const allowed = new Set<string>();
+  if (authProject.status !== 'active') return allowed;
+  allowed.add(authProject.id);
+  const authPhone = normalizePhoneDigits(authProject.telebirrNumber);
+  const isMasterOwned = authProject.ownerId === 'usr_master_amanueal';
+  for (const p of projects) {
+    if (p.status !== 'active' || p.id === authProject.id) continue;
+    const samePhone =
+      authPhone.length >= 9 && normalizePhoneDigits(p.telebirrNumber) === authPhone;
+    if (samePhone && (isMasterOwned || p.ownerId === authProject.ownerId)) {
+      allowed.add(p.id);
+    }
+  }
+  return allowed;
+}
+
+function applySmsConfirmationCore(params: {
+  ownerId: string;
+  defaultProject: MerchantProject;
+  allowedProjectIds: Set<string>;
+  parsed: ParsedTelebirrSms;
+  rawSmsText: string;
+  senderAddress: string;
+  deviceId: string;
+  verificationSource: 'android_sms' | 'sandbox_simulator' | 'api_sms';
+  skipUnmatchedLog?: boolean;
+}): {
+  match: SmsMatchResult;
+  confirmation: SmsConfirmationRecord;
+  updatedTransaction?: TransactionRecord;
+  webhookLog?: WebhookLogRecord;
+  receipt?: ReceiptRecord;
+  deliveryPromise?: Promise<void>;
+} {
   const state = loadWorkspaceState();
   const mem = getMemoryStore();
-  let changed = false;
-  let updatedTxForWebhook: TransactionRecord | null = null;
 
-  const nextTransactions = state.transactions.map((tx) => {
-    if (tx.txRef !== txRef) return tx;
+  const candidateMap = new Map<string, TransactionRecord>();
+  for (const tx of state.transactions) {
+    if (!params.allowedProjectIds.has(tx.projectId)) continue;
     const memSession = mem.sessions.get(tx.txRef);
-    const memTx = mem.transactions.get(tx.txRef);
-    const nextStatus = memTx?.status || memSession?.status || tx.status;
-    const nextRef =
-      memTx?.telebirrRefNumber ||
-      memSession?.telebirrRefNumber ||
-      tx.telebirrRefNumber;
-    const nextParsedAmount = memTx?.parsedSmsAmount ?? tx.parsedSmsAmount;
-    const nextConfirmed =
-      memTx?.confirmedAt || memSession?.confirmedAt || tx.confirmedAt;
-    const nextUpdated =
-      memTx?.updatedAt || memSession?.updatedAt || tx.updatedAt;
-
+    let candidate = tx;
     if (
-      nextStatus !== tx.status ||
-      nextRef !== tx.telebirrRefNumber ||
-      nextParsedAmount !== tx.parsedSmsAmount ||
-      nextConfirmed !== tx.confirmedAt
+      memSession &&
+      !['paid', 'failed', 'expired'].includes(tx.status) &&
+      ((memSession.telebirrRefNumber && !tx.telebirrRefNumber) ||
+        (memSession.updatedAt && tx.updatedAt && memSession.updatedAt > tx.updatedAt))
     ) {
-      changed = true;
-      const merged: TransactionRecord = {
+      candidate = {
         ...tx,
-        status: nextStatus,
-        telebirrRefNumber: nextRef,
-        parsedSmsAmount: nextParsedAmount,
-        confirmedAt: nextConfirmed,
-        updatedAt: nextUpdated,
+        telebirrRefNumber: memSession.telebirrRefNumber || tx.telebirrRefNumber,
+        status: memSession.status || tx.status,
+        submittedAt: memSession.submittedAt || tx.submittedAt,
       };
-      if (nextStatus === 'paid' || nextStatus === 'amount_mismatch') {
-        updatedTxForWebhook = merged;
-      }
-      return merged;
     }
-    return tx;
-  });
-
-  if (changed) {
-    state.transactions = nextTransactions;
+    candidateMap.set(tx.txRef, candidate);
   }
 
-  const memReceipt = mem.receipts.get(txRef);
-  if (memReceipt && !state.receipts.some((r) => r.txRef === txRef)) {
-    state.receipts = [memReceipt, ...state.receipts];
-    changed = true;
+  for (const memTx of mem.transactions.values()) {
+    if (!params.allowedProjectIds.has(memTx.projectId)) continue;
+    if (!candidateMap.has(memTx.txRef)) {
+      candidateMap.set(memTx.txRef, memTx);
+    }
   }
 
-  if (updatedTxForWebhook) {
-    const txSnapshot: TransactionRecord = updatedTxForWebhook;
-    const project = state.projects.find((p) => p.id === txSnapshot.projectId);
+  const candidates = Array.from(candidateMap.values());
+  const match = matchPaymentWithSms(params.parsed, candidates);
+  const nowIso = new Date().toISOString();
+  const confId = `sms_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const matchedTx = match.matchedTxRef ? candidateMap.get(match.matchedTxRef) : undefined;
+  const targetProject =
+    (matchedTx
+      ? state.projects.find((p) => p.id === matchedTx.projectId)
+      : undefined) || params.defaultProject;
+
+  const confirmation: SmsConfirmationRecord = {
+    id: confId,
+    ownerId: params.ownerId,
+    projectId: targetProject.id,
+    txRef: match.matchedTxRef,
+    rawSmsText: params.rawSmsText.trim().slice(0, 1000),
+    senderAddress: params.senderAddress.trim().slice(0, 40) || 'telebirr',
+    parsedAmount: params.parsed.amount ?? undefined,
+    parsedRefNumber: params.parsed.referenceNumber ?? undefined,
+    parsedSenderName: params.parsed.senderName ?? undefined,
+    matchStatus: match.matchStatus,
+    deviceId: params.deviceId.trim().slice(0, 80) || 'android-telebirr-device',
+    createdAt: nowIso,
+  };
+
+  let updatedTransaction: TransactionRecord | undefined;
+  let webhookLog: WebhookLogRecord | undefined;
+  let receipt: ReceiptRecord | undefined;
+  let deliveryPromise: Promise<void> | undefined;
+  let mutated = false;
+
+  if (
+    match.matchedTxRef &&
+    (match.matchStatus === 'matched' || match.matchStatus === 'amount_mismatch') &&
+    matchedTx &&
+    !['paid', 'failed', 'expired'].includes(matchedTx.status)
+  ) {
+    const nextStatus: TransactionStatus =
+      match.matchStatus === 'matched' ? 'paid' : 'amount_mismatch';
     const settings = getGatewaySettings();
-    const targetUrl =
-      txSnapshot.webhookTargetUrl || project?.webhookUrl || settings.defaultWebhookUrl;
-    if (
-      targetUrl &&
-      !state.webhookLogs.some(
-        (l) => l.txRef === txSnapshot.txRef && l.event === (txSnapshot.status === 'paid' ? 'charge.success' : 'charge.mismatch')
-      )
-    ) {
-      const event =
-        txSnapshot.status === 'paid' ? 'charge.success' : 'charge.mismatch';
+    const targetWebhookUrl =
+      matchedTx.webhookTargetUrl || targetProject.webhookUrl || settings.defaultWebhookUrl;
+    const event: 'charge.success' | 'charge.mismatch' =
+      nextStatus === 'paid' ? 'charge.success' : 'charge.mismatch';
+    const alreadyLoggedWebhook = state.webhookLogs.some(
+      (l) => l.txRef === matchedTx.txRef && l.event === event
+    );
+    const shouldDispatchWebhook = Boolean(targetWebhookUrl && !alreadyLoggedWebhook);
+
+    updatedTransaction = {
+      ...matchedTx,
+      telebirrRefNumber: params.parsed.referenceNumber ?? matchedTx.telebirrRefNumber,
+      parsedSmsAmount: params.parsed.amount ?? undefined,
+      status: nextStatus,
+      webhookStatus: shouldDispatchWebhook
+        ? 'pending'
+        : targetWebhookUrl
+          ? matchedTx.webhookStatus
+          : 'none',
+      confirmedAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const existsInState = state.transactions.some((t) => t.txRef === matchedTx.txRef);
+    state.transactions = existsInState
+      ? state.transactions.map((t) =>
+          t.txRef === matchedTx.txRef ? updatedTransaction! : t
+        )
+      : [updatedTransaction, ...state.transactions];
+
+    mem.transactions.set(matchedTx.txRef, updatedTransaction);
+    const existingSession = mem.sessions.get(matchedTx.txRef);
+    mem.sessions.set(matchedTx.txRef, {
+      txRef: updatedTransaction.txRef,
+      ownerId: updatedTransaction.ownerId,
+      projectId: updatedTransaction.projectId,
+      projectName: updatedTransaction.projectName,
+      environment: updatedTransaction.environment,
+      amount: updatedTransaction.amount,
+      currency: 'ETB',
+      merchantTelebirrNumber:
+        existingSession?.merchantTelebirrNumber || updatedTransaction.telebirrPayToNumber,
+      merchantTelebirrName:
+        existingSession?.merchantTelebirrName || updatedTransaction.telebirrPayToName,
+      description: existingSession?.description ?? updatedTransaction.description,
+      telebirrRefNumber:
+        params.parsed.referenceNumber ??
+        existingSession?.telebirrRefNumber ??
+        updatedTransaction.telebirrRefNumber,
+      status: nextStatus,
+      returnUrl: existingSession?.returnUrl ?? updatedTransaction.returnUrl,
+      createdAt: existingSession?.createdAt ?? updatedTransaction.createdAt,
+      submittedAt: existingSession?.submittedAt ?? updatedTransaction.submittedAt,
+      confirmedAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    if (nextStatus === 'paid' && settings.autoIssueReceiptOnSmsMatch !== false) {
+      const outcome = ensureUniqueReceiptForTransaction(
+        updatedTransaction,
+        state.receipts,
+        {
+          verifiedByDeviceId: confirmation.deviceId || 'android-telebirr-device',
+          smsConfirmationId: confId,
+          verificationSource: params.verificationSource,
+          verifiedAt: nowIso,
+          createdAt: nowIso,
+        }
+      );
+      state.receipts = outcome.receipts;
+      receipt = outcome.receipt;
+      mem.receipts.set(matchedTx.txRef, receipt);
+    }
+
+    if (shouldDispatchWebhook && targetWebhookUrl) {
       const payloadJson = buildSignedWebhookBody(
-        txSnapshot,
+        updatedTransaction,
         event,
-        memReceipt?.receiptNumber
+        receipt?.receiptNumber
       );
       const logId = `wh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-      const webhookLog: WebhookLogRecord = {
+      webhookLog = {
         id: logId,
-        ownerId: txSnapshot.ownerId,
-        projectId: txSnapshot.projectId,
-        txRef: txSnapshot.txRef,
+        ownerId: matchedTx.ownerId,
+        projectId: targetProject.id,
+        txRef: matchedTx.txRef,
         event,
-        targetUrl,
-        httpStatus: 200,
+        targetUrl: targetWebhookUrl,
+        httpStatus: 0,
         payloadSummary: payloadJson.slice(0, 500),
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       };
       state.webhookLogs = [webhookLog, ...state.webhookLogs];
-      changed = true;
-      void deliverSignedWebhook({
+      deliveryPromise = deliverSignedWebhook({
         logId,
-        txRef: txSnapshot.txRef,
+        txRef: matchedTx.txRef,
         event,
-        targetUrl,
-        secret: project?.webhookSecret || settings.defaultWebhookSecret || '',
+        targetUrl: targetWebhookUrl,
+        secret: targetProject.webhookSecret || settings.defaultWebhookSecret || '',
         payloadJson,
       });
     }
+
+    mutated = true;
   }
 
-  if (changed) {
+  if (!(params.skipUnmatchedLog && match.matchStatus === 'ref_not_found')) {
+    state.smsConfirmations = [confirmation, ...state.smsConfirmations];
+    mutated = true;
+  }
+
+  if (mutated) {
     persistWorkspace(state);
   }
+
+  return {
+    match,
+    confirmation,
+    updatedTransaction,
+    webhookLog,
+    receipt,
+    deliveryPromise,
+  };
 }
 
 export function getWorkspaceSnapshotForUser(_user: AuthUser): WorkspaceState {
@@ -891,9 +1044,24 @@ export function updateWorkspaceProjectWebhook(
 export async function findWorkspaceProjectBySecretKey(
   secretKey: string
 ): Promise<MerchantProject | null> {
-  const hash = await sha256Hex(secretKey.trim());
+  const trimmed = secretKey.trim();
+  if (!trimmed) return null;
+  const hash = await sha256Hex(trimmed);
   const state = loadWorkspaceState();
-  return state.projects.find((p) => p.secretKeyHash === hash) ?? null;
+  return state.projects.find((p) => safeTimingEqual(p.secretKeyHash, hash)) ?? null;
+}
+
+export function findWorkspaceProjectByPairingCode(
+  pairingCode: string
+): MerchantProject | null {
+  const trimmed = pairingCode.trim();
+  if (!trimmed) return null;
+  const state = loadWorkspaceState();
+  return (
+    state.projects.find(
+      (p) => Boolean(p.androidPairingCode) && safeTimingEqual(p.androidPairingCode, trimmed)
+    ) ?? null
+  );
 }
 
 export function registerApiInitializedTransaction(
@@ -1067,6 +1235,7 @@ export function confirmWorkspaceSms(
   webhookLog?: WebhookLogRecord;
   receipt?: ReceiptRecord;
   matchReason: string;
+  deliveryPromise?: Promise<void>;
 } {
   const state = loadWorkspaceState();
   const requestedProject = state.projects.find((p) => p.id === input.projectId);
@@ -1084,7 +1253,9 @@ export function confirmWorkspaceSms(
         ['submitted_for_confirmation', 'awaiting_payment', 'amount_mismatch'].includes(t.status)
     );
     if (matchingTx) {
-      const txProject = state.projects.find((p) => p.id === matchingTx.projectId && p.status === 'active');
+      const txProject = state.projects.find(
+        (p) => p.id === matchingTx.projectId && p.status === 'active'
+      );
       if (txProject) {
         project = txProject;
       }
@@ -1101,146 +1272,173 @@ export function confirmWorkspaceSms(
     throw new Error('Target project must be approved and active before confirming SMS.');
   }
 
-  const mem = getMemoryStore();
-  const projectTxs = state.transactions
-    .filter((t) => t.projectId === project.id)
-    .map((tx) => {
-      const memSession = mem.sessions.get(tx.txRef);
-      if (memSession && memSession.telebirrRefNumber && !tx.telebirrRefNumber) {
-        return {
-          ...tx,
-          telebirrRefNumber: memSession.telebirrRefNumber,
-          status: memSession.status,
-          submittedAt: memSession.submittedAt,
-        };
-      }
-      return tx;
-    });
-
-  const match = matchPaymentWithSms(parsed, projectTxs);
-  const nowIso = new Date().toISOString();
-  const confId = `sms_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const deviceId = (input.deviceId || 'android-telebirr-pos-01').trim().slice(0, 80);
-
-  const confirmation: SmsConfirmationRecord = {
-    id: confId,
+  const outcome = applySmsConfirmationCore({
     ownerId: actor.id,
-    projectId: project.id,
-    txRef: match.matchedTxRef,
-    rawSmsText: input.smsText.trim().slice(0, 1000),
+    defaultProject: project,
+    allowedProjectIds: new Set([project.id]),
+    parsed,
+    rawSmsText: input.smsText,
     senderAddress: 'telebirr',
-    parsedAmount: parsed.amount ?? undefined,
-    parsedRefNumber: parsed.referenceNumber ?? undefined,
-    parsedSenderName: parsed.senderName ?? undefined,
-    matchStatus: match.matchStatus,
-    deviceId,
-    createdAt: nowIso,
+    deviceId: input.deviceId || 'android-telebirr-pos-01',
+    verificationSource: input.verificationSource || 'android_sms',
+  });
+
+  return {
+    confirmation: outcome.confirmation,
+    updatedTransaction: outcome.updatedTransaction,
+    webhookLog: outcome.webhookLog,
+    receipt: outcome.receipt,
+    matchReason: outcome.match.reason,
+    deliveryPromise: outcome.deliveryPromise,
   };
+}
 
-  let updatedTransaction: TransactionRecord | undefined;
-  let webhookLog: WebhookLogRecord | undefined;
-  let receipt: ReceiptRecord | undefined;
+export async function confirmExternalSms(params: {
+  authProject: MerchantProject;
+  smsText: string;
+  senderAddress?: string;
+  deviceId?: string;
+  verificationSource?: 'api_sms' | 'android_sms';
+  skipUnmatchedLog?: boolean;
+}): Promise<{
+  parsed: ParsedTelebirrSms;
+  match: SmsMatchResult;
+  confirmation?: SmsConfirmationRecord;
+  updatedTransaction?: TransactionRecord;
+  webhookLog?: WebhookLogRecord;
+  receipt?: ReceiptRecord;
+}> {
+  const parsed = parseTelebirrSms(params.smsText);
+  if (!parsed.ok) {
+    return {
+      parsed,
+      match: {
+        matchStatus: 'parse_error',
+        reason: parsed.reason ?? 'Could not parse Telebirr SMS.',
+      },
+    };
+  }
 
-  if (
-    match.matchedTxRef &&
-    (match.matchStatus === 'matched' || match.matchStatus === 'amount_mismatch')
-  ) {
-    const nextStatus: TransactionStatus =
-      match.matchStatus === 'matched' ? 'paid' : 'amount_mismatch';
-    const targetTx = projectTxs.find((t) => t.txRef === match.matchedTxRef);
+  const state = loadWorkspaceState();
+  const allowedProjectIds = getAllowedProjectIdsForSmsAuth(
+    params.authProject,
+    state.projects
+  );
 
-    if (targetTx && !['paid', 'failed', 'expired'].includes(targetTx.status)) {
-      const settings = getGatewaySettings();
-      const targetWebhookUrl =
-        targetTx.webhookTargetUrl || project.webhookUrl || settings.defaultWebhookUrl;
+  const outcome = applySmsConfirmationCore({
+    ownerId: params.authProject.ownerId,
+    defaultProject: params.authProject,
+    allowedProjectIds,
+    parsed,
+    rawSmsText: params.smsText,
+    senderAddress: params.senderAddress || 'telebirr',
+    deviceId: params.deviceId || 'android-telebirr-device',
+    verificationSource: params.verificationSource || 'api_sms',
+    skipUnmatchedLog: params.skipUnmatchedLog,
+  });
 
-      updatedTransaction = {
-        ...targetTx,
-        telebirrRefNumber: parsed.referenceNumber ?? targetTx.telebirrRefNumber,
-        parsedSmsAmount: parsed.amount ?? undefined,
-        status: nextStatus,
-        webhookStatus: targetWebhookUrl ? 'delivered' : 'none',
-        confirmedAt: nowIso,
-        updatedAt: nowIso,
-      };
+  if (outcome.deliveryPromise) {
+    await outcome.deliveryPromise;
+  }
 
-      state.transactions = state.transactions.map((t) =>
-        t.txRef === targetTx.txRef ? updatedTransaction! : t
-      );
+  const latestState = loadWorkspaceState();
+  const latestTx = outcome.updatedTransaction
+    ? latestState.transactions.find((t) => t.txRef === outcome.updatedTransaction!.txRef) ??
+      outcome.updatedTransaction
+    : undefined;
+  const latestWebhook = outcome.webhookLog
+    ? latestState.webhookLogs.find((l) => l.id === outcome.webhookLog!.id) ??
+      outcome.webhookLog
+    : undefined;
 
-      mem.transactions.set(targetTx.txRef, updatedTransaction);
-      const memSession = mem.sessions.get(targetTx.txRef);
-      if (memSession) {
-        mem.sessions.set(targetTx.txRef, {
-          ...memSession,
-          telebirrRefNumber:
-            parsed.referenceNumber ?? memSession.telebirrRefNumber,
-          status: nextStatus,
-          confirmedAt: nowIso,
-          updatedAt: nowIso,
-        });
-      }
+  return {
+    parsed,
+    match: outcome.match,
+    confirmation: outcome.confirmation,
+    updatedTransaction: latestTx,
+    webhookLog: latestWebhook,
+    receipt: outcome.receipt,
+  };
+}
 
-      if (nextStatus === 'paid') {
-        const outcome = ensureUniqueReceiptForTransaction(
-          updatedTransaction,
-          state.receipts,
-          {
-            verifiedByDeviceId: deviceId,
-            smsConfirmationId: confId,
-            verificationSource: input.verificationSource || 'android_sms',
-            verifiedAt: nowIso,
-            createdAt: nowIso,
-          }
-        );
-        state.receipts = outcome.receipts;
-        receipt = outcome.receipt;
-        mem.receipts.set(targetTx.txRef, receipt);
-      }
+export async function reconcilePendingIncomingSmsForTx(txRef: string): Promise<{
+  matched: boolean;
+  matchStatus?: string;
+  receipt?: ReceiptRecord;
+}> {
+  const state = loadWorkspaceState();
+  const mem = getMemoryStore();
+  const tx = state.transactions.find((t) => t.txRef === txRef) ?? mem.transactions.get(txRef);
+  const session = mem.sessions.get(txRef);
+  const rawRef = session?.telebirrRefNumber || tx?.telebirrRefNumber;
+  const status = tx?.status || session?.status;
+  const projectId = tx?.projectId || session?.projectId;
 
-      if (targetWebhookUrl) {
-        const event =
-          nextStatus === 'paid' ? 'charge.success' : 'charge.mismatch';
-        const payloadJson = buildSignedWebhookBody(
-          updatedTransaction,
-          event,
-          receipt?.receiptNumber
-        );
-        const logId = `wh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-        webhookLog = {
-          id: logId,
-          ownerId: actor.id,
-          projectId: project.id,
-          txRef: targetTx.txRef,
-          event,
-          targetUrl: targetWebhookUrl,
-          httpStatus: 200,
-          payloadSummary: payloadJson.slice(0, 500),
-          createdAt: nowIso,
-        };
-        state.webhookLogs = [webhookLog, ...state.webhookLogs];
-        void deliverSignedWebhook({
-          logId,
-          txRef: targetTx.txRef,
-          event,
-          targetUrl: targetWebhookUrl,
-          secret: project.webhookSecret || settings.defaultWebhookSecret || '',
-          payloadJson,
-        });
-      }
+  if (!rawRef || !projectId || !status || ['paid', 'failed', 'expired'].includes(status)) {
+    return { matched: false };
+  }
+
+  const txProject = state.projects.find((p) => p.id === projectId && p.status === 'active');
+  if (!txProject) {
+    return { matched: false };
+  }
+
+  const normRef = normalizeTelebirrRef(rawRef);
+  if (!normRef) return { matched: false };
+
+  const eligiblePairingCodes = new Set<string>();
+  for (const p of state.projects) {
+    if (p.status !== 'active' || !p.androidPairingCode) continue;
+    const allowed = getAllowedProjectIdsForSmsAuth(p, state.projects);
+    if (allowed.has(txProject.id)) {
+      eligiblePairingCodes.add(p.androidPairingCode);
     }
   }
 
-  state.smsConfirmations = [confirmation, ...state.smsConfirmations];
-  persistWorkspace(state);
+  for (const pairingCode of eligiblePairingCodes) {
+    const list = mem.incomingSms.get(pairingCode);
+    if (!list || list.length === 0) continue;
+    const idx = list.findIndex((entry) => {
+      if (entry.processed === true) return false;
+      const entryRef =
+        entry.parsedRefNumber || parseTelebirrSms(entry.smsText).referenceNumber;
+      return Boolean(entryRef && normalizeTelebirrRef(entryRef) === normRef);
+    });
+    if (idx === -1) continue;
 
-  return {
-    confirmation,
-    updatedTransaction,
-    webhookLog,
-    receipt,
-    matchReason: match.reason,
-  };
+    const entry = list[idx];
+    const authProject = findWorkspaceProjectByPairingCode(pairingCode) || txProject;
+    const res = await confirmExternalSms({
+      authProject,
+      smsText: entry.smsText,
+      senderAddress: entry.senderAddress || 'telebirr',
+      deviceId: entry.deviceId || 'android-telebirr-device',
+      verificationSource: 'api_sms',
+      skipUnmatchedLog: true,
+    });
+
+    if (res.match.matchStatus !== 'ref_not_found') {
+      const updatedList = [...list];
+      updatedList[idx] = {
+        ...entry,
+        processed: true,
+        matchStatus: res.match.matchStatus,
+        matchedTxRef: res.match.matchedTxRef,
+        matchReason: res.match.reason,
+        parsedRefNumber: res.parsed.referenceNumber ?? entry.parsedRefNumber,
+      };
+      mem.incomingSms.set(pairingCode, updatedList);
+      persistIncomingSmsQueue();
+    }
+
+    return {
+      matched: res.match.matchStatus === 'matched',
+      matchStatus: res.match.matchStatus,
+      receipt: res.receipt,
+    };
+  }
+
+  return { matched: false };
 }
 
 export function ensureWorkspaceReceipt(txRef: string): ReceiptRecord {

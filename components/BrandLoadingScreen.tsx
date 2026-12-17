@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { motion } from 'motion/react';
 
 export const BRAND_LOADING_MIN_MS = 7_000;
 
@@ -47,17 +46,11 @@ export function BrandLoadingScreen({
           aria-hidden="true"
           className="absolute inset-0 rounded-full border-2 border-slate-200/80"
         />
-        <motion.div
+        <div
           aria-hidden="true"
-          animate={{ rotate: 360 }}
-          transition={{ duration: 1.35, repeat: Infinity, ease: 'linear' }}
-          className="absolute inset-0 rounded-full border-[2.5px] border-transparent border-t-emerald-600 border-r-blue-900"
+          className="absolute inset-0 rounded-full border-[2.5px] border-transparent border-t-emerald-600 border-r-blue-900 animate-[spin_1.35s_linear_infinite]"
         />
-        <motion.div
-          animate={{ scale: [1, 1.04, 1], opacity: [0.94, 1, 0.94] }}
-          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          className="relative w-14 h-14 rounded-full bg-white border border-slate-100 shadow-xs p-2.5 flex items-center justify-center"
-        >
+        <div className="relative w-14 h-14 rounded-full bg-white border border-slate-100 shadow-xs p-2.5 flex items-center justify-center animate-pulse">
           <Image
             src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
             alt="BirrGate Logo"
@@ -66,7 +59,7 @@ export function BrandLoadingScreen({
             referrerPolicy="no-referrer"
             className="w-full h-full object-contain rounded-full"
           />
-        </motion.div>
+        </div>
       </div>
 
       <p className="text-base sm:text-lg font-semibold tracking-tight min-h-[1.75rem] flex items-center justify-center">
@@ -81,11 +74,9 @@ export function BrandLoadingScreen({
         ) : (
           <span className="whitespace-pre text-slate-900">{typedText}</span>
         )}
-        <motion.span
+        <span
           aria-hidden="true"
-          animate={{ opacity: [1, 0, 1] }}
-          transition={{ duration: 0.75, repeat: Infinity, ease: 'linear' }}
-          className="inline-block w-[2.5px] h-5 bg-emerald-700 ml-1 align-middle"
+          className="inline-block w-[2.5px] h-5 bg-emerald-700 ml-1 align-middle animate-pulse"
         />
       </p>
     </div>

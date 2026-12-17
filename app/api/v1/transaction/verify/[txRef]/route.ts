@@ -7,7 +7,11 @@ import {
   getMemoryStore,
   isValidTxRefParam,
 } from '@/lib/server-gateway';
-import { ensureWorkspaceStoreReady, loadWorkspaceState } from '@/lib/workspace-server';
+import {
+  ensureWorkspaceStoreReady,
+  findWorkspaceProjectBySecretKey,
+  loadWorkspaceState,
+} from '@/lib/workspace-server';
 
 export async function GET(
   req: NextRequest,
@@ -29,6 +33,17 @@ export async function GET(
     );
   }
 
+  const matchedProject = await findWorkspaceProjectBySecretKey(secretKey);
+  if (!matchedProject) {
+    return NextResponse.json(
+      {
+        status: 'failed',
+        message: 'Unrecognized Secret API Key.',
+      },
+      { status: 401 }
+    );
+  }
+
   const { txRef } = await context.params;
   if (!isValidTxRefParam(txRef)) {
     return NextResponse.json(
@@ -37,31 +52,35 @@ export async function GET(
     );
   }
 
-  loadWorkspaceState();
+  const state = loadWorkspaceState();
   const store = getMemoryStore();
-  const tx = store.transactions.get(txRef);
+  const tx =
+    state.transactions.find((t) => t.txRef === txRef) ??
+    store.transactions.get(txRef);
   const session = store.sessions.get(txRef);
 
-  if (!tx && !session) {
+  const txProjectId = tx?.projectId ?? session?.projectId;
+  if ((!tx && !session) || txProjectId !== matchedProject.id) {
     return NextResponse.json(
       {
         status: 'failed',
-        message: `Transaction ${txRef} was not found in active API store.`,
+        message: `Transaction ${txRef} was not found.`,
       },
       { status: 404 }
     );
   }
 
-  const rawStatus = session?.status ?? tx?.status ?? 'awaiting_payment';
+  const rawStatus = tx?.status ?? session?.status ?? 'awaiting_payment';
   const chapaStatus =
     rawStatus === 'paid'
       ? 'success'
       : rawStatus === 'amount_mismatch' || rawStatus === 'failed' || rawStatus === 'expired'
         ? 'failed'
         : 'pending';
-  const amount = session?.amount ?? tx?.amount ?? 0;
-  const reference = session?.telebirrRefNumber ?? tx?.telebirrRefNumber ?? null;
-  const receipt = store.receipts.get(txRef);
+  const amount = tx?.amount ?? session?.amount ?? 0;
+  const reference = tx?.telebirrRefNumber ?? session?.telebirrRefNumber ?? null;
+  const receipt =
+    state.receipts.find((r) => r.txRef === txRef) ?? store.receipts.get(txRef);
 
   return NextResponse.json({
     message: 'Payment details fetched',

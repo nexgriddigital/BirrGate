@@ -491,7 +491,7 @@ export function TransactionsView({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => downloadReceiptPdf(selectedReceipt)}
+                      onClick={() => void downloadReceiptPdf(selectedReceipt)}
                       className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors"
                     >
                       <Download className="w-3.5 h-3.5" />

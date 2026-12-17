@@ -97,15 +97,32 @@ export function isSafePublicHttpUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const host = parsed.hostname.toLowerCase();
+    if (parsed.username || parsed.password) return false;
+    const rawHost = parsed.hostname.toLowerCase();
+    const host =
+      rawHost.startsWith('[') && rawHost.endsWith(']')
+        ? rawHost.slice(1, -1)
+        : rawHost;
     if (
+      !host ||
       host === 'localhost' ||
-      host === '127.0.0.1' ||
+      host.endsWith('.localhost') ||
+      host === 'metadata' ||
+      host === 'metadata.google.internal' ||
       host === '0.0.0.0' ||
-      host === '169.254.169.254' ||
+      host.startsWith('127.') ||
       host.startsWith('10.') ||
       host.startsWith('192.168.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
+      host === '::1' ||
+      host === '::' ||
+      (host.includes(':') &&
+        (host.startsWith('fe80:') ||
+          host.startsWith('fc') ||
+          host.startsWith('fd') ||
+          host.startsWith('::ffff:')))
     ) {
       return false;
     }
@@ -113,6 +130,55 @@ export function isSafePublicHttpUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+function isLocalHostname(hostWithPort: string): boolean {
+  const trimmed = hostWithPort.trim().toLowerCase();
+  let host = trimmed;
+  if (trimmed.startsWith('[')) {
+    const closeIdx = trimmed.indexOf(']');
+    host = closeIdx !== -1 ? trimmed.slice(1, closeIdx) : trimmed.slice(1);
+  } else {
+    host = trimmed.split(':')[0] || '';
+  }
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '0.0.0.0' ||
+    host === '::1'
+  );
+}
+
+export function getPublicRequestOrigin(
+  headers: Headers,
+  fallbackOrigin: string
+): string {
+  const forwardedHost = headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const forwardedProto = headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  if (forwardedHost && !isLocalHostname(forwardedHost)) {
+    const proto = forwardedProto === 'http' ? 'http' : 'https';
+    return `${proto}://${forwardedHost}`;
+  }
+
+  const hostHeader = headers.get('host')?.split(',')[0]?.trim();
+  if (hostHeader && !isLocalHostname(hostHeader)) {
+    const proto = forwardedProto === 'http' ? 'http' : 'https';
+    return `${proto}://${hostHeader}`;
+  }
+
+  const envAppUrl = (process.env.APP_URL || '').trim();
+  if (envAppUrl) {
+    try {
+      const parsed = new URL(envAppUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // ignore invalid APP_URL
+    }
+  }
+
+  return fallbackOrigin.replace(/\/+$/, '');
 }
 
 export function signCheckoutToken(session: CheckoutSessionRecord): string {
@@ -153,6 +219,11 @@ export interface IncomingAndroidSms {
   senderAddress: string;
   deviceId: string;
   receivedAt: string;
+  processed?: boolean;
+  matchStatus?: string;
+  matchedTxRef?: string;
+  matchReason?: string;
+  parsedRefNumber?: string;
 }
 
 interface GatewayMemoryStore {
