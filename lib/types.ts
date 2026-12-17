@@ -34,6 +34,7 @@ export interface MerchantProject {
   secretKeyPrefix: string;
   secretKeyHash: string;
   androidPairingCode: string;
+  allowedDeviceIds?: string[];
   status: ProjectStatus;
   createdByName?: string;
   createdByUsername?: string;

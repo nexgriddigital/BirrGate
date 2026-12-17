@@ -21,6 +21,7 @@ import {
   rejectWorkspaceProject,
   rotateWorkspaceProjectKeys,
   toggleWorkspaceProjectStatus,
+  updateProjectAllowedDeviceIds,
   updateWorkspaceProjectWebhook,
 } from '@/lib/workspace-server';
 
@@ -77,6 +78,9 @@ export async function POST(req: NextRequest) {
             typeof body.webhookUrl === 'string' ? body.webhookUrl : undefined,
           returnUrl:
             typeof body.returnUrl === 'string' ? body.returnUrl : undefined,
+          allowedDeviceIds: Array.isArray(body.allowedDeviceIds)
+            ? body.allowedDeviceIds.filter((d): d is string => typeof d === 'string')
+            : undefined,
         });
         await flushWorkspacePersistence();
         return NextResponse.json(res, { status: 201 });
@@ -171,6 +175,21 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ updated });
       }
 
+      case 'update_project_device_ids': {
+        const projectId =
+          typeof body.projectId === 'string' ? body.projectId : '';
+        const deviceIds = Array.isArray(body.deviceIds)
+          ? body.deviceIds.filter((d): d is string => typeof d === 'string')
+          : [];
+        const updated = updateProjectAllowedDeviceIds(
+          publicActor,
+          projectId,
+          deviceIds
+        );
+        await flushWorkspacePersistence();
+        return NextResponse.json({ updated });
+      }
+
       case 'delete_project': {
         const projectId =
           typeof body.projectId === 'string' ? body.projectId : '';
@@ -242,9 +261,11 @@ export async function POST(req: NextRequest) {
         );
     }
   } catch (err) {
+    const message = err instanceof Error ? err.message : 'Workspace operation failed.';
+    const isForbidden = message.startsWith('FORBIDDEN:');
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Workspace operation failed.' },
-      { status: 400 }
+      { error: isForbidden ? message.replace(/^FORBIDDEN:\s*/, '') : message },
+      { status: isForbidden ? 403 : 400 }
     );
   }
 }

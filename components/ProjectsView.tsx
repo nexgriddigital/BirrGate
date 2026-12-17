@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
+  Smartphone,
   Trash2,
   Webhook,
   XCircle,
@@ -36,6 +37,10 @@ interface ProjectsViewProps {
   onUpdateWebhook?: (
     project: MerchantProject,
     input: { webhookUrl?: string; regenerateSecret?: boolean }
+  ) => Promise<void>;
+  onUpdateDeviceIds?: (
+    project: MerchantProject,
+    deviceIds: string[]
   ) => Promise<void>;
   onDeleteProject: (projectId: string) => Promise<void>;
 }
@@ -73,6 +78,7 @@ export function ProjectsView({
   onRejectProject,
   onClaimSecret,
   onUpdateWebhook,
+  onUpdateDeviceIds,
   onDeleteProject,
 }: ProjectsViewProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -81,6 +87,9 @@ export function ProjectsView({
   const [editingWebhookId, setEditingWebhookId] = useState<string | null>(null);
   const [webhookInput, setWebhookInput] = useState('');
   const [webhookError, setWebhookError] = useState<string | null>(null);
+  const [editingDevicesId, setEditingDevicesId] = useState<string | null>(null);
+  const [devicesInput, setDevicesInput] = useState('');
+  const [devicesError, setDevicesError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const apiBaseUrl = useGatewayApiBaseUrl();
 
@@ -783,6 +792,152 @@ export function ProjectsView({
                         </p>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {isPending &&
+                  proj.allowedDeviceIds &&
+                  proj.allowedDeviceIds.length > 0 && (
+                    <div className="mt-4 pt-3 border-t border-slate-100 text-xs flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600">
+                      <span className="inline-flex items-center gap-1 text-slate-500">
+                        <Smartphone className="w-3 h-3" />
+                        Requested Android Device IDs:
+                      </span>
+                      <code className="font-mono text-slate-800 break-all">
+                        {proj.allowedDeviceIds.join(', ')}
+                      </code>
+                    </div>
+                  )}
+
+                {!isLocked && (
+                  <div className="mt-4 pt-4 border-t border-slate-100 text-xs">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-slate-500 inline-flex items-center gap-1">
+                        <Smartphone className="w-3 h-3" />
+                        Authorized Android Device IDs
+                      </span>
+                      {onUpdateDeviceIds && editingDevicesId !== proj.id && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingDevicesId(proj.id);
+                            setDevicesInput(
+                              (proj.allowedDeviceIds || []).join(', ')
+                            );
+                            setDevicesError(null);
+                          }}
+                          className="text-[11px] font-medium text-emerald-700 hover:underline whitespace-nowrap"
+                        >
+                          {proj.allowedDeviceIds &&
+                          proj.allowedDeviceIds.length > 0
+                            ? 'Edit Devices'
+                            : 'Add Device ID'}
+                        </button>
+                      )}
+                    </div>
+                    {editingDevicesId === proj.id && onUpdateDeviceIds ? (
+                      <div className="space-y-1.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-1.5">
+                          <input
+                            type="text"
+                            aria-label={`Authorized Android Device IDs for ${proj.name}`}
+                            value={devicesInput}
+                            onChange={(e) => setDevicesInput(e.target.value)}
+                            placeholder="bg-dev-9f4a2c18, android-id-7b3e1d"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          />
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={busyId === proj.id}
+                              onClick={async () => {
+                                setBusyId(proj.id);
+                                setDevicesError(null);
+                                try {
+                                  const parsed = devicesInput
+                                    .split(/[\n,]+/)
+                                    .map((s) => s.trim())
+                                    .filter(Boolean);
+                                  await onUpdateDeviceIds(proj, parsed);
+                                  setEditingDevicesId(null);
+                                } catch (err) {
+                                  setDevicesError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Unable to update Android Device IDs.'
+                                  );
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-md shrink-0"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingDevicesId(null);
+                                setDevicesError(null);
+                              }}
+                              className="px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md shrink-0"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Unique 8–80 char IDs used when the APK authenticates with X-Android-Device-ID or device_id without a pairing code. Avoid generic phone models. Leave blank to clear.
+                        </p>
+                        {devicesError && (
+                          <p role="alert" className="text-[11px] text-rose-700">
+                            {devicesError}
+                          </p>
+                        )}
+                      </div>
+                    ) : proj.allowedDeviceIds &&
+                      proj.allowedDeviceIds.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {proj.allowedDeviceIds.map((devId, idx) => (
+                          <React.Fragment key={devId}>
+                            {idx > 0 && (
+                              <span
+                                className="text-slate-300"
+                                aria-hidden="true"
+                              >
+                                ·
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1 min-w-0">
+                              <code className="font-mono text-slate-800 break-all">
+                                {devId}
+                              </code>
+                              <button
+                                type="button"
+                                aria-label={`Copy device ID ${devId} for ${proj.name}`}
+                                onClick={() =>
+                                  void copyValue(
+                                    `${proj.id}-dev-${idx}`,
+                                    devId
+                                  )
+                                }
+                                className="p-0.5 text-slate-400 hover:text-slate-900 shrink-0"
+                              >
+                                {copiedKey === `${proj.id}-dev-${idx}` ? (
+                                  <Check className="w-3 h-3 text-emerald-700" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                              </button>
+                            </span>
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-slate-500">
+                        None configured (use pairing code or secret key)
+                      </p>
+                    )}
                   </div>
                 )}
               </article>

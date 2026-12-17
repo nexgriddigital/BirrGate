@@ -225,6 +225,7 @@ function AuthenticatedConsole() {
     telebirrAccountName: string;
     webhookUrl?: string;
     returnUrl?: string;
+    allowedDeviceIds?: string[];
   }) => {
     const res = await callWorkspaceAction<{
       project: MerchantProject;
@@ -361,6 +362,26 @@ function AuthenticatedConsole() {
       input.regenerateSecret
         ? `Webhook secret rotated for "${res.updated.name}".`
         : `Webhook settings updated for "${res.updated.name}".`
+    );
+  };
+
+  const handleUpdateProjectDeviceIds = async (
+    project: MerchantProject,
+    deviceIds: string[]
+  ) => {
+    const res = await callWorkspaceAction<{ updated: MerchantProject }>({
+      action: 'update_project_device_ids',
+      projectId: project.id,
+      deviceIds,
+    });
+    setProjects((prev) =>
+      prev.map((p) => (p.id === res.updated.id ? res.updated : p))
+    );
+    const count = res.updated.allowedDeviceIds?.length || 0;
+    setWorkspaceNotice(
+      count > 0
+        ? `Updated authorized Android Device IDs (${count}) for "${res.updated.name}".`
+        : `Cleared authorized Android Device IDs for "${res.updated.name}".`
     );
   };
 
@@ -988,6 +1009,7 @@ function AuthenticatedConsole() {
                 onRejectProject={handleRejectProject}
                 onClaimSecret={handleClaimProjectSecret}
                 onUpdateWebhook={handleUpdateProjectWebhook}
+                onUpdateDeviceIds={handleUpdateProjectDeviceIds}
                 onDeleteProject={handleDeleteProject}
               />
             )}

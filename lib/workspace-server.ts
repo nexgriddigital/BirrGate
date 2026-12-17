@@ -773,6 +773,7 @@ export async function createWorkspaceProject(
     telebirrAccountName: string;
     webhookUrl?: string;
     returnUrl?: string;
+    allowedDeviceIds?: string[];
   }
 ): Promise<{
   project: MerchantProject;
@@ -784,6 +785,7 @@ export async function createWorkspaceProject(
   const accountName = input.telebirrAccountName.trim().slice(0, 100);
   const cleanWebhook = (input.webhookUrl || '').trim().slice(0, 300);
   const cleanReturn = (input.returnUrl || '').trim().slice(0, 300);
+  const cleanDeviceIds = sanitizeAllowedDeviceIds(input.allowedDeviceIds);
 
   if (name.length < 2) {
     throw new Error('Project name must be at least 2 characters.');
@@ -825,6 +827,7 @@ export async function createWorkspaceProject(
     secretKeyPrefix: bundle.secretKeyPrefix,
     secretKeyHash: bundle.secretKeyHash,
     androidPairingCode: bundle.androidPairingCode,
+    allowedDeviceIds: cleanDeviceIds,
     status: isMasterCreator ? 'active' : 'pending_approval',
     createdByName: actor.name,
     createdByUsername: actor.username,
@@ -843,6 +846,79 @@ export async function createWorkspaceProject(
     rawSecretKey: isMasterCreator ? bundle.secretKey : null,
     requiresMasterApproval: !isMasterCreator,
   };
+}
+
+const ALLOWED_DEVICE_ID_PATTERN = /^[A-Za-z0-9._:-]{8,80}$/;
+const MAX_ALLOWED_DEVICES_PER_PROJECT = 20;
+
+export function sanitizeAllowedDeviceIds(raw: unknown): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    throw new Error('Allowed device IDs must be provided as a list.');
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    if (!ALLOWED_DEVICE_ID_PATTERN.test(trimmed)) {
+      throw new Error(
+        'Each Android Device ID must be 8–80 characters using only letters, numbers, dots, hyphens, underscores, or colons.'
+      );
+    }
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      result.push(trimmed);
+    }
+  }
+  if (result.length > MAX_ALLOWED_DEVICES_PER_PROJECT) {
+    throw new Error(
+      `A maximum of ${MAX_ALLOWED_DEVICES_PER_PROJECT} Android Device IDs can be attached to one project.`
+    );
+  }
+  return result;
+}
+
+export function findWorkspaceProjectsByDeviceId(deviceId: string): MerchantProject[] {
+  const trimmed = deviceId.trim();
+  if (!ALLOWED_DEVICE_ID_PATTERN.test(trimmed)) return [];
+  const state = loadWorkspaceState();
+  return state.projects.filter(
+    (p) =>
+      Array.isArray(p.allowedDeviceIds) &&
+      p.allowedDeviceIds.some(
+        (id) => typeof id === 'string' && safeTimingEqual(id.trim(), trimmed)
+      )
+  );
+}
+
+export function updateProjectAllowedDeviceIds(
+  actor: AuthUser,
+  projectId: string,
+  deviceIds: string[]
+): MerchantProject {
+  const state = loadWorkspaceState();
+  const target = state.projects.find((p) => p.id === projectId);
+  if (!target) {
+    throw new Error('Project not found.');
+  }
+  if (target.status === 'rejected') {
+    throw new Error('Rejected projects cannot be modified.');
+  }
+  const isMasterActor = actor.role === 'master' && actor.username === MASTER_USERNAME;
+  if (!isMasterActor && target.ownerId !== actor.id) {
+    throw new Error('FORBIDDEN: Only the project owner or Master User can configure device IDs.');
+  }
+  const cleanIds = sanitizeAllowedDeviceIds(deviceIds);
+  const updated: MerchantProject = {
+    ...target,
+    allowedDeviceIds: cleanIds,
+    updatedAt: new Date().toISOString(),
+  };
+  state.projects = state.projects.map((p) => (p.id === projectId ? updated : p));
+  persistWorkspace(state);
+  return updated;
 }
 
 export async function approveWorkspaceProject(
@@ -1295,6 +1371,7 @@ export function confirmWorkspaceSms(
 
 export async function confirmExternalSms(params: {
   authProject: MerchantProject;
+  extraAllowedProjectIds?: Iterable<string>;
   smsText: string;
   senderAddress?: string;
   deviceId?: string;
@@ -1324,6 +1401,16 @@ export async function confirmExternalSms(params: {
     params.authProject,
     state.projects
   );
+  if (params.extraAllowedProjectIds) {
+    for (const extraId of params.extraAllowedProjectIds) {
+      const extraProject = state.projects.find(
+        (p) => p.id === extraId && p.status === 'active'
+      );
+      if (extraProject) {
+        allowedProjectIds.add(extraProject.id);
+      }
+    }
+  }
 
   const outcome = applySmsConfirmationCore({
     ownerId: params.authProject.ownerId,
@@ -1386,11 +1473,17 @@ export async function reconcilePendingIncomingSmsForTx(txRef: string): Promise<{
   const normRef = normalizeTelebirrRef(rawRef);
   if (!normRef) return { matched: false };
 
+  const txDeviceIds = new Set(
+    (txProject.allowedDeviceIds || []).map((id) => id.trim()).filter(Boolean)
+  );
   const eligiblePairingCodes = new Set<string>();
   for (const p of state.projects) {
     if (p.status !== 'active' || !p.androidPairingCode) continue;
     const allowed = getAllowedProjectIdsForSmsAuth(p, state.projects);
-    if (allowed.has(txProject.id)) {
+    const sharesDeviceId =
+      txDeviceIds.size > 0 &&
+      (p.allowedDeviceIds || []).some((id) => txDeviceIds.has(id.trim()));
+    if (allowed.has(txProject.id) || sharesDeviceId) {
       eligiblePairingCodes.add(p.androidPairingCode);
     }
   }
@@ -1410,6 +1503,7 @@ export async function reconcilePendingIncomingSmsForTx(txRef: string): Promise<{
     const authProject = findWorkspaceProjectByPairingCode(pairingCode) || txProject;
     const res = await confirmExternalSms({
       authProject,
+      extraAllowedProjectIds: [txProject.id],
       smsText: entry.smsText,
       senderAddress: entry.senderAddress || 'telebirr',
       deviceId: entry.deviceId || 'android-telebirr-device',

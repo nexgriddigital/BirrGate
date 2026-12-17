@@ -16,6 +16,7 @@ interface CreateProjectModalProps {
     telebirrAccountName: string;
     webhookUrl?: string;
     returnUrl?: string;
+    allowedDeviceIds?: string[];
   }) => Promise<void>;
 }
 
@@ -31,6 +32,7 @@ export function CreateProjectModal({
   const [telebirrAccountName, setTelebirrAccountName] = useState('');
   const [webhookUrl, setWebhookUrl] = useState('');
   const [returnUrl, setReturnUrl] = useState('');
+  const [allowedDevicesInput, setAllowedDevicesInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -64,6 +66,11 @@ export function CreateProjectModal({
       return;
     }
 
+    const parsedDevices = allowedDevicesInput
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     setSubmitting(true);
     try {
       await onCreate({
@@ -73,12 +80,14 @@ export function CreateProjectModal({
         telebirrAccountName: telebirrAccountName.trim(),
         webhookUrl: webhookUrl.trim() || undefined,
         returnUrl: returnUrl.trim() || undefined,
+        allowedDeviceIds: parsedDevices.length > 0 ? parsedDevices : undefined,
       });
       setName('');
       setTelebirrNumber('');
       setTelebirrAccountName('');
       setWebhookUrl('');
       setReturnUrl('');
+      setAllowedDevicesInput('');
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create project.');
@@ -239,6 +248,23 @@ export function CreateProjectModal({
               placeholder="https://yourapp.et/orders/success"
               className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
             />
+          </div>
+
+          <div>
+            <label htmlFor="proj-devices" className="block text-xs font-medium text-slate-700 mb-1.5">
+              Allowed Android Device IDs (optional)
+            </label>
+            <input
+              id="proj-devices"
+              type="text"
+              value={allowedDevicesInput}
+              onChange={(e) => setAllowedDevicesInput(e.target.value)}
+              placeholder="e.g. bg-dev-9f4a2c18, android-id-7b3e1d"
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+            />
+            <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+              Comma-separated unique IDs (8–80 chars) from your SMS verifier APK. Do not use generic phone models like Pixel or Samsung.
+            </p>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">

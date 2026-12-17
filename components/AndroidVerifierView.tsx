@@ -196,16 +196,25 @@ export function AndroidVerifierView({
 
   const gatewayOrigin = useGatewayOrigin();
 
+  const sampleDeviceId =
+    targetProject?.allowedDeviceIds?.[0] || 'bg-dev-replace-with-unique-id';
+
   const kotlinSnippet = `// 1) Push incoming Telebirr SMS -> BirrGate POST /api/v1/telebirr/confirm-sms
-//    Auth: X-Android-Pairing-Code OR Authorization: Bearer BG-SECK_...
+//    Auth (use ONE):
+//    - X-Android-Pairing-Code: <project pairing code>
+//    - X-Android-Device-ID: <unique 8-80 char allowlisted ID; do NOT use Build.MODEL>
+//    - Authorization: Bearer BG-SECK_...
+val uniqueDeviceId = "${sampleDeviceId}"
 val payload = JSONObject().apply {
     put("sms_text", incomingTelebirrSmsBody)
     put("sender_address", "telebirr")
-    put("device_id", Build.MODEL)
+    put("device_id", uniqueDeviceId)
 }
 val request = Request.Builder()
     .url("${gatewayOrigin}/api/v1/telebirr/confirm-sms")
     .addHeader("X-Android-Pairing-Code", "${targetProject?.androidPairingCode || 'BG-ANDR-XXXX'}")
+    // Or omit the pairing code above and authenticate with an allowlisted device ID:
+    // .addHeader("X-Android-Device-ID", uniqueDeviceId)
     .addHeader("Content-Type", "application/json")
     .post(payload.toString().toRequestBody("application/json".toMediaType()))
     .build()
@@ -216,7 +225,7 @@ val request = Request.Builder()
 // response.optJSONObject("receipt") -> { receipt_number, disclaimer }
 
 // 2) Dashboard / Mobile Companion Queue Sync:
-// GET /api/v1/telebirr/confirm-sms (Header: X-Android-Pairing-Code)`;
+// GET /api/v1/telebirr/confirm-sms (Header: X-Android-Pairing-Code or X-Android-Device-ID)`;
 
   return (
     <div className="space-y-8">
@@ -449,6 +458,17 @@ val request = Request.Builder()
                     ? 'Locked (Rejected)'
                     : targetProject?.androidPairingCode || '—'}
               </code>
+              {targetProject?.allowedDeviceIds &&
+                targetProject.allowedDeviceIds.length > 0 && (
+                  <>
+                    {' '}
+                    <span aria-hidden="true">·</span>{' '}
+                    <span className="text-slate-600">
+                      {targetProject.allowedDeviceIds.length} authorized device
+                      {targetProject.allowedDeviceIds.length === 1 ? '' : 's'}
+                    </span>
+                  </>
+                )}
             </span>
             <button
               type="submit"
@@ -543,7 +563,7 @@ val request = Request.Builder()
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
             <p className="font-semibold text-slate-900">Pairing &amp; Queue Sync</p>
             <p className="mt-1">
-              Both <code className="font-mono text-slate-800">/</code> and <code className="font-mono text-slate-800">/mobile</code> poll <code className="font-mono text-slate-800">GET /api/v1/telebirr/confirm-sms</code> using your project&apos;s pairing code.
+              Both <code className="font-mono text-slate-800">/</code> and <code className="font-mono text-slate-800">/mobile</code> poll <code className="font-mono text-slate-800">GET /api/v1/telebirr/confirm-sms</code> using your project&apos;s pairing code or an authorized Android Device ID.
             </p>
           </div>
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">

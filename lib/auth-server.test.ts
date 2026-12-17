@@ -32,6 +32,7 @@ import {
   deleteWorkspaceProject,
   findWorkspaceProjectByPairingCode,
   findWorkspaceProjectBySecretKey,
+  findWorkspaceProjectsByDeviceId,
   getWorkspaceSnapshotForUser,
   loadWorkspaceState,
   persistIncomingSmsQueue,
@@ -41,8 +42,10 @@ import {
   resetWorkspaceState,
   resetWorkspaceStoreCacheForTests,
   rotateWorkspaceProjectKeys,
+  sanitizeAllowedDeviceIds,
   syncPublicCheckoutSubmission,
   toggleWorkspaceProjectStatus,
+  updateProjectAllowedDeviceIds,
   updateWorkspaceProjectWebhook,
 } from './workspace-server';
 import { getGatewaySettings } from './auth-server';
@@ -885,6 +888,232 @@ test('db-persistence validates KV keys and selects backend by env precedence', a
     else process.env.DATABASE_URL = prevDbUrl;
     if (prevDisableFs === undefined) delete process.env.BIRRGATE_DISABLE_FIRESTORE;
     else process.env.BIRRGATE_DISABLE_FIRESTORE = prevDisableFs;
+  }
+});
+
+test('sanitizeAllowedDeviceIds validates length, charset, duplicates, non-strings, and max count', () => {
+  assert.deepEqual(sanitizeAllowedDeviceIds(undefined), []);
+  assert.deepEqual(sanitizeAllowedDeviceIds(null), []);
+  assert.deepEqual(
+    sanitizeAllowedDeviceIds([
+      '  bg-dev-9f4a2c18  ',
+      'bg-dev-9f4a2c18',
+      'android_id:7b3e.1d',
+      12345,
+      null,
+      '   ',
+    ]),
+    ['bg-dev-9f4a2c18', 'android_id:7b3e.1d']
+  );
+
+  assert.throws(() => sanitizeAllowedDeviceIds('bg-dev-9f4a2c18'), /must be provided as a list/);
+  assert.throws(() => sanitizeAllowedDeviceIds(['abc']), /8–80 characters/);
+  assert.throws(() => sanitizeAllowedDeviceIds(['1234567']), /8–80 characters/);
+  assert.throws(() => sanitizeAllowedDeviceIds(['a'.repeat(81)]), /8–80 characters/);
+  assert.throws(() => sanitizeAllowedDeviceIds(['Pixel 7 Pro']), /8–80 characters/);
+  assert.throws(() => sanitizeAllowedDeviceIds(['../bad/id']), /8–80 characters/);
+
+  const twentyOne = Array.from({ length: 21 }, (_, i) => `bg-dev-device-${String(i).padStart(2, '0')}`);
+  assert.throws(() => sanitizeAllowedDeviceIds(twentyOne), /maximum of 20/);
+});
+
+test('allowedDeviceIds enforce RBAC, persist across restart, match across bound projects, and reconcile early SMS', async () => {
+  const dir = setupIsolatedDataDir();
+  const prevMasterPw = process.env.MASTER_ADMIN_PASSWORD;
+  process.env.MASTER_ADMIN_PASSWORD = 'IsolatedDeviceTest!42';
+  try {
+    resetAuthStoreCacheForTests();
+    resetWorkspaceStoreCacheForTests();
+    resetWorkspaceState();
+
+    const masterLogin = authenticateWithCredentials(
+      MASTER_USERNAME,
+      'IsolatedDeviceTest!42'
+    );
+    assert.equal(masterLogin.ok, true);
+    if (!masterLogin.ok) return;
+    const masterRecord = verifySessionToken(masterLogin.token);
+    assert.ok(masterRecord);
+    if (!masterRecord) return;
+    const masterUser = toPublicUser(masterRecord);
+
+    const op1Res = createUserByMaster(masterRecord, {
+      name: 'Device Op One',
+      username: 'dev_op_1',
+      password: 'OperatorPass!11',
+      role: 'operator',
+    });
+    const op2Res = createUserByMaster(masterRecord, {
+      name: 'Device Op Two',
+      username: 'dev_op_2',
+      password: 'OperatorPass!22',
+      role: 'operator',
+    });
+    assert.equal(op1Res.ok, true);
+    assert.equal(op2Res.ok, true);
+    if (!op1Res.ok || !op2Res.ok) return;
+
+    const sharedDevice = 'bg-dev-shared-01';
+
+    const projA = await createWorkspaceProject(masterUser, {
+      name: 'Store Alpha',
+      environment: 'live',
+      telebirrNumber: '0911000111',
+      telebirrAccountName: 'Alpha PLC',
+      allowedDeviceIds: [sharedDevice, sharedDevice],
+    });
+    assert.deepEqual(projA.project.allowedDeviceIds, [sharedDevice]);
+
+    const projBDraft = await createWorkspaceProject(op1Res.user, {
+      name: 'Store Beta',
+      environment: 'live',
+      telebirrNumber: '0922999888',
+      telebirrAccountName: 'Beta PLC',
+      allowedDeviceIds: [sharedDevice],
+    });
+    assert.equal(projBDraft.project.status, 'pending_approval');
+
+    // Invalid/short lookups return empty without throwing
+    assert.deepEqual(findWorkspaceProjectsByDeviceId('short'), []);
+    assert.deepEqual(findWorkspaceProjectsByDeviceId('Pixel 7'), []);
+
+    // Lookup returns both active and pending projects so API can return 403 vs 401
+    const matchedAll = findWorkspaceProjectsByDeviceId(sharedDevice);
+    assert.deepEqual(
+      matchedAll.map((p) => p.id).sort(),
+      [projA.project.id, projBDraft.project.id].sort()
+    );
+
+    // RBAC: unrelated operator cannot modify another operator's project device IDs
+    assert.throws(
+      () =>
+        updateProjectAllowedDeviceIds(op2Res.user, projBDraft.project.id, [
+          'bg-dev-hijack-99',
+        ]),
+      /FORBIDDEN:/
+    );
+
+    // Owner and Master can update device IDs
+    const ownerUpdated = updateProjectAllowedDeviceIds(
+      op1Res.user,
+      projBDraft.project.id,
+      [sharedDevice, 'bg-dev-op1-extra']
+    );
+    assert.deepEqual(ownerUpdated.allowedDeviceIds, [sharedDevice, 'bg-dev-op1-extra']);
+
+    const masterUpdated = updateProjectAllowedDeviceIds(
+      masterUser,
+      projBDraft.project.id,
+      [sharedDevice]
+    );
+    assert.deepEqual(masterUpdated.allowedDeviceIds, [sharedDevice]);
+
+    // Rejected projects cannot be modified
+    const rejDraft = await createWorkspaceProject(op1Res.user, {
+      name: 'Rejected Shop',
+      environment: 'test',
+      telebirrNumber: '0933445566',
+      telebirrAccountName: 'Rejected PLC',
+    });
+    rejectWorkspaceProject(masterUser, rejDraft.project.id, 'Incomplete');
+    assert.throws(
+      () => updateProjectAllowedDeviceIds(masterUser, rejDraft.project.id, [sharedDevice]),
+      /Rejected projects cannot be modified/
+    );
+
+    // Persistence across store cache reload
+    resetWorkspaceStoreCacheForTests();
+    const reloaded = loadWorkspaceState();
+    assert.deepEqual(
+      reloaded.projects.find((p) => p.id === projBDraft.project.id)?.allowedDeviceIds,
+      [sharedDevice]
+    );
+
+    // Approve projB and verify cross-project match when extraAllowedProjectIds is supplied
+    const projB = await approveWorkspaceProject(masterUser, projBDraft.project.id);
+    const nowIso = new Date().toISOString();
+
+    const txB1 = createWorkspacePayment(op1Res.user, {
+      projectId: projB.updated.id,
+      amount: 75,
+      customerName: 'Liya Girma',
+    });
+    syncPublicCheckoutSubmission(txB1.txRef, 'DEVREF1111', nowIso);
+
+    // Without extraAllowedProjectIds, projA cannot match projB's different-number tx
+    const scopedOnly = await confirmExternalSms({
+      authProject: projA.project,
+      smsText:
+        'Dear Customer, You have received ETB 75.00 from Liya Girma on 17/12/2026 09:00:00. Your transaction number is DEVREF1111.',
+      deviceId: sharedDevice,
+    });
+    assert.equal(scopedOnly.match.matchStatus, 'ref_not_found');
+
+    // With extraAllowedProjectIds (bound via shared device ID), projB's tx matches
+    const multiMatch = await confirmExternalSms({
+      authProject: projA.project,
+      extraAllowedProjectIds: [projB.updated.id],
+      smsText:
+        'Dear Customer, You have received ETB 75.00 from Liya Girma on 17/12/2026 09:00:00. Your transaction number is DEVREF1111.',
+      deviceId: sharedDevice,
+    });
+    assert.equal(multiMatch.match.matchStatus, 'matched');
+    assert.equal(multiMatch.updatedTransaction?.status, 'paid');
+
+    // Out-of-order reconciliation across shared device ID queue
+    const txB2 = createWorkspacePayment(op1Res.user, {
+      projectId: projB.updated.id,
+      amount: 200,
+      customerName: 'Nahom Alemu',
+    });
+    const earlySms =
+      'Dear Customer, You have received ETB 200.00 from Nahom Alemu on 17/12/2026 09:15:00. Your transaction number is DEVEARLY22.';
+    const store = getMemoryStore();
+    store.incomingSms.set(projA.project.androidPairingCode, [
+      {
+        id: 'rcpt_dev_early_1',
+        pairingCode: projA.project.androidPairingCode,
+        smsText: earlySms,
+        senderAddress: 'telebirr',
+        deviceId: sharedDevice,
+        receivedAt: nowIso,
+        processed: false,
+        matchStatus: 'ref_not_found',
+        parsedRefNumber: 'DEVEARLY22',
+      },
+    ]);
+    persistIncomingSmsQueue();
+
+    syncPublicCheckoutSubmission(txB2.txRef, 'DEVEARLY22', nowIso);
+    const reconciled = await reconcilePendingIncomingSmsForTx(txB2.txRef);
+    assert.equal(reconciled.matched, true);
+    assert.equal(
+      loadWorkspaceState().transactions.find((t) => t.txRef === txB2.txRef)?.status,
+      'paid'
+    );
+
+    // Paused project stays discoverable by device ID so route returns 403
+    toggleWorkspaceProjectStatus(masterUser, projB.updated.id, 'paused');
+    assert.ok(
+      findWorkspaceProjectsByDeviceId(sharedDevice).some(
+        (p) => p.id === projB.updated.id && p.status === 'paused'
+      )
+    );
+
+    // Clearing device IDs removes association
+    updateProjectAllowedDeviceIds(masterUser, projB.updated.id, []);
+    assert.equal(
+      findWorkspaceProjectsByDeviceId(sharedDevice).some((p) => p.id === projB.updated.id),
+      false
+    );
+  } finally {
+    if (prevMasterPw === undefined) delete process.env.MASTER_ADMIN_PASSWORD;
+    else process.env.MASTER_ADMIN_PASSWORD = prevMasterPw;
+    resetWorkspaceState();
+    resetWorkspaceStoreCacheForTests();
+    fs.rmSync(dir, { recursive: true, force: true });
+    delete process.env.BIRRGATE_DATA_DIR;
+    resetAuthStoreCacheForTests();
   }
 });
 
