@@ -21,6 +21,21 @@ interface ErrorBoundaryState {
   message: string;
 }
 
+function attemptChunkReload(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const now = Date.now();
+    const lastRaw = window.sessionStorage.getItem(CHUNK_RELOAD_STORAGE_KEY);
+    const lastReload = lastRaw ? Number(lastRaw) : 0;
+    if (!Number.isFinite(lastReload) || now - lastReload > CHUNK_RELOAD_COOLDOWN_MS) {
+      window.sessionStorage.setItem(CHUNK_RELOAD_STORAGE_KEY, String(now));
+      window.location.reload();
+    }
+  } catch {
+    // Ignore storage restrictions; fallback UI allows manual reload
+  }
+}
+
 export class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
   ErrorBoundaryState
@@ -28,6 +43,43 @@ export class ErrorBoundary extends React.Component<
   constructor(props: { children: React.ReactNode }) {
     super(props);
     this.state = { hasError: false, isChunkError: false, message: '' };
+  }
+
+  private handleWindowError = (event: ErrorEvent) => {
+    const err =
+      event.error instanceof Error
+        ? event.error
+        : event.message
+          ? new Error(event.message)
+          : null;
+    if (isChunkLoadError(err)) {
+      attemptChunkReload();
+    }
+  };
+
+  private handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+    const reason = event.reason;
+    const err =
+      reason instanceof Error
+        ? reason
+        : typeof reason === 'string'
+          ? new Error(reason)
+          : null;
+    if (isChunkLoadError(err)) {
+      attemptChunkReload();
+    }
+  };
+
+  componentDidMount() {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('error', this.handleWindowError);
+    window.addEventListener('unhandledrejection', this.handleUnhandledRejection);
+  }
+
+  componentWillUnmount() {
+    if (typeof window === 'undefined') return;
+    window.removeEventListener('error', this.handleWindowError);
+    window.removeEventListener('unhandledrejection', this.handleUnhandledRejection);
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
@@ -40,19 +92,8 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error) {
-    if (!isChunkLoadError(error) || typeof window === 'undefined') {
-      return;
-    }
-    try {
-      const now = Date.now();
-      const lastRaw = window.sessionStorage.getItem(CHUNK_RELOAD_STORAGE_KEY);
-      const lastReload = lastRaw ? Number(lastRaw) : 0;
-      if (!Number.isFinite(lastReload) || now - lastReload > CHUNK_RELOAD_COOLDOWN_MS) {
-        window.sessionStorage.setItem(CHUNK_RELOAD_STORAGE_KEY, String(now));
-        window.location.reload();
-      }
-    } catch {
-      // Ignore storage restrictions; fallback UI allows manual reload
+    if (isChunkLoadError(error)) {
+      attemptChunkReload();
     }
   }
 

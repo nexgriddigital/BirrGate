@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -41,11 +40,7 @@ import { ApiDocsView } from './ApiDocsView';
 import { SettingsView } from './SettingsView';
 import { CreateProjectModal } from './CreateProjectModal';
 import { CreatePaymentModal } from './CreatePaymentModal';
-
-const AnimatedReceiptModal = dynamic(
-  () => import('./AnimatedReceiptModal').then((m) => m.AnimatedReceiptModal),
-  { ssr: false }
-);
+import { AnimatedReceiptModal } from './AnimatedReceiptModal';
 
 export type ConsoleTab =
   | 'overview'
