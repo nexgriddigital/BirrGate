@@ -55,6 +55,7 @@ import {
   isSafePublicHttpUrl,
 } from './server-gateway';
 import {
+  classifyMongoConnectionError,
   closeMongoClientForTests,
   getPersistenceBackend,
   isDatabasePersistenceEnabled,
@@ -938,9 +939,25 @@ test('db-persistence validates KV keys and selects backend by env precedence', a
     assert.equal(cleaned.includes('SuperSecret123!'), false);
     assert.equal(cleaned.includes('admin:***@'), true);
 
-    // Rejects invalid / placeholder MONGODB_URI cleanly without connecting
-    process.env.MONGODB_URI = 'mongodb+srv://admin:<db_password>@cluster0.abc.mongodb.net/birrgate';
+    // Friendly error classification for common MongoDB Atlas failures
+    assert.match(
+      classifyMongoConnectionError('tlsv1 alert internal error: SSL alert number 80'),
+      /0\.0\.0\.0\/0/
+    );
+    assert.match(
+      classifyMongoConnectionError('MongoServerError: bad auth : authentication failed'),
+      /authentication failed/i
+    );
+    assert.match(
+      classifyMongoConnectionError('querySrv ENOTFOUND _mongodb._tcp.example.mongodb.net'),
+      /hostname/i
+    );
+
+    // Rejects invalid / placeholder MONGODB_URI cleanly without connecting (including quoted values)
+    process.env.MONGODB_URI = '"mongodb+srv://admin:<db_password>@cluster0.abc.mongodb.net/birrgate"';
     await assert.rejects(() => readKvJson('auth_state'), /placeholder password/i);
+    process.env.MONGODB_URI = '""';
+    assert.notEqual(getPersistenceBackend(), 'mongodb');
     process.env.MONGODB_URI = 'not-a-mongo-uri';
     await assert.rejects(() => readKvJson('auth_state'), /Invalid MONGODB_URI format/i);
   } finally {

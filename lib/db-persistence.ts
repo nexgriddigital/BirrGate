@@ -64,14 +64,39 @@ export function sanitizeDbError(err: unknown): string {
   );
 }
 
+function stripOuterQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 function getConfiguredMongoUri(): string {
-  const mongoUri = (process.env.MONGODB_URI || '').trim();
+  const mongoUri = stripOuterQuotes(process.env.MONGODB_URI || '');
   if (mongoUri.length > 0) return mongoUri;
-  const databaseUrl = (process.env.DATABASE_URL || '').trim();
+  const databaseUrl = stripOuterQuotes(process.env.DATABASE_URL || '');
   if (/^mongodb(\+srv)?:\/\//i.test(databaseUrl)) {
     return databaseUrl;
   }
   return '';
+}
+
+export function classifyMongoConnectionError(detail: string): string {
+  if (/ssl alert number 80|tlsv1 alert internal error|ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR/i.test(detail)) {
+    return 'MongoDB Atlas blocked the connection (SSL alert 80). Open MongoDB Atlas → Network Access → Add IP Address → Allow Access from Anywhere (0.0.0.0/0), wait until the status is Active, and make sure the cluster is not paused.';
+  }
+  if (/bad auth|authentication failed|auth failed|SCRAM/i.test(detail)) {
+    return 'MongoDB authentication failed. Verify the username and password in MONGODB_URI (and URL-encode special characters like @, #, :, or %).';
+  }
+  if (/querySrv|ENOTFOUND|EAI_AGAIN/i.test(detail)) {
+    return 'Could not resolve the MongoDB cluster hostname. Double-check MONGODB_URI.';
+  }
+  return 'Database connection is unavailable. Check MONGODB_URI and MongoDB Atlas Network Access settings.';
 }
 
 export function isValidMongoUri(uri: string): boolean {
@@ -133,10 +158,10 @@ export function getPersistenceBackend(): PersistenceBackend {
   if (process.env.BIRRGATE_DATA_DIR) {
     return 'none';
   }
-  if ((process.env.MONGODB_URI || '').trim().length > 0) {
+  if (stripOuterQuotes(process.env.MONGODB_URI || '').length > 0) {
     return 'mongodb';
   }
-  const databaseUrl = (process.env.DATABASE_URL || '').trim();
+  const databaseUrl = stripOuterQuotes(process.env.DATABASE_URL || '');
   if (databaseUrl.length > 0) {
     if (/^mongodb(\+srv)?:\/\//i.test(databaseUrl)) {
       return 'mongodb';
@@ -255,13 +280,9 @@ async function getMongoDb(): Promise<Db> {
         globalThis.__birrgateMongoDb = undefined;
         globalThis.__birrgateMongoInitPromise = undefined;
         const detail = sanitizeDbError(err);
-        console.error(
-          `[BirrGate DB] MongoDB connection failed (${detail}). Check MONGODB_URI credentials and MongoDB Atlas Network Access (allow 0.0.0.0/0 for Render).`
-        );
-        throw new DatabaseUnavailableError(
-          'mongodb',
-          'Database connection is unavailable. Check MONGODB_URI and MongoDB Atlas Network Access settings.'
-        );
+        const friendly = classifyMongoConnectionError(detail);
+        console.error(`[BirrGate DB] MongoDB connection failed (${detail}). ${friendly}`);
+        throw new DatabaseUnavailableError('mongodb', friendly);
       }
     })();
   }
