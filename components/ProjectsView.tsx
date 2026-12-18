@@ -138,7 +138,7 @@ export function ProjectsView({
         <div
           role="region"
           aria-label="Pending Master User approvals"
-          className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="bg-amber-50/75 backdrop-blur-md border border-amber-200/80 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <div className="flex items-start gap-3">
             <Clock className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
@@ -159,7 +159,7 @@ export function ProjectsView({
       {actionError && (
         <div
           role="alert"
-          className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-between gap-4"
+          className="p-3 text-xs font-medium text-rose-700 bg-rose-50/75 backdrop-blur-md border border-rose-200/80 rounded-lg flex items-center justify-between gap-4"
         >
           <span>{actionError}</span>
           <button
@@ -177,7 +177,7 @@ export function ProjectsView({
         <div
           role="region"
           aria-label="Newly generated secret API key"
-          className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 space-y-3"
+          className="bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-xl p-5 space-y-3"
         >
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -196,7 +196,7 @@ export function ProjectsView({
               I saved it
             </button>
           </div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-emerald-200 rounded-lg px-4 py-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/75 border border-emerald-200/80 rounded-lg px-4 py-2.5">
             <code className="text-xs font-mono text-slate-900 break-all">
               {validRevealedSecret.secretKey}
             </code>
@@ -288,7 +288,7 @@ export function ProjectsView({
       )}
 
       {projects.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-3">
+        <div className="glass-surface rounded-xl p-10 text-center space-y-3">
           <KeyRound className="w-8 h-8 text-slate-400 mx-auto" />
           <h2 className="text-base font-semibold text-slate-900">
             No projects created yet
@@ -317,17 +317,17 @@ export function ProjectsView({
             return (
               <article
                 key={proj.id}
-                className={`bg-white border rounded-xl p-6 transition-colors ${
+                className={`glass-surface rounded-xl p-6 transition-colors ${
                   isPending
                     ? 'border-amber-300'
                     : isRejected
                       ? 'border-rose-200'
                       : isActive
                         ? 'border-emerald-600'
-                        : 'border-slate-200'
+                        : 'border-white/75'
                 }`}
               >
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-300/55">
                   <div>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span>{proj.environment === 'live' ? 'Live Production' : 'Test Sandbox'}</span>
@@ -390,7 +390,7 @@ export function ProjectsView({
                           )}
                         </>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-800 bg-amber-50/75 backdrop-blur-md border border-amber-200/80 rounded-lg whitespace-nowrap">
                           <ShieldAlert className="w-3.5 h-3.5" />
                           {isRejected
                             ? 'Rejected by Master User'
@@ -455,7 +455,7 @@ export function ProjectsView({
                                   setBusyId(null);
                                 }
                               }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
                               Rotate Keys
@@ -478,7 +478,7 @@ export function ProjectsView({
                                   setBusyId(null);
                                 }
                               }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
                             >
                               {proj.status === 'active' ? (
                                 <>
@@ -494,7 +494,7 @@ export function ProjectsView({
                             </button>
                           </>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 glass-subtle rounded-lg whitespace-nowrap">
                             <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
                             Master (Amanueal_G) permission required to activate or rotate keys
                           </span>
@@ -541,7 +541,7 @@ export function ProjectsView({
                 </div>
 
                 {isRejected && proj.rejectionReason && (
-                  <div className="mt-4 p-3 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg">
+                  <div className="mt-4 p-3 text-xs text-rose-800 bg-rose-50/75 backdrop-blur-md border border-rose-200/80 rounded-lg">
                     <span className="font-semibold">Rejection reason:</span> {proj.rejectionReason}
                   </div>
                 )}
@@ -678,7 +678,10 @@ export function ProjectsView({
                       <p className="text-slate-500 mb-1">Webhook Secret (BG_WEBHOOK_SECRET)</p>
                       <div className="flex items-center gap-2">
                         <code className="font-mono text-slate-800 truncate">
-                          {proj.webhookSecret || 'Auto-generated'}
+                          {proj.webhookSecret ||
+                            (isMaster
+                              ? 'Auto-generated'
+                              : 'Restricted to owner / Master')}
                         </code>
                         {proj.webhookSecret && (
                           <button
@@ -744,7 +747,7 @@ export function ProjectsView({
                               value={webhookInput}
                               onChange={(e) => setWebhookInput(e.target.value)}
                               placeholder="https://your-app.com/api/payments/webhook"
-                              className="flex-1 min-w-0 px-2.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                              className="flex-1 min-w-0 px-2.5 py-1 text-xs font-mono glass-input rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
                             />
                             <button
                               type="button"
@@ -777,7 +780,7 @@ export function ProjectsView({
                                 setEditingWebhookId(null);
                                 setWebhookError(null);
                               }}
-                              className="px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 rounded-md shrink-0"
+                              className="px-2 py-1 text-xs text-slate-600 hover:bg-white/60 rounded-md shrink-0"
                             >
                               Cancel
                             </button>
@@ -844,7 +847,7 @@ export function ProjectsView({
                             value={devicesInput}
                             onChange={(e) => setDevicesInput(e.target.value)}
                             placeholder="bg-dev-9f4a2c18, android-id-7b3e1d"
-                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono glass-input rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
                           />
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
@@ -880,7 +883,7 @@ export function ProjectsView({
                                 setEditingDevicesId(null);
                                 setDevicesError(null);
                               }}
-                              className="px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md shrink-0"
+                              className="px-2 py-1.5 text-xs text-slate-600 hover:bg-white/60 rounded-md shrink-0"
                             >
                               Cancel
                             </button>

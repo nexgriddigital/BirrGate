@@ -16,6 +16,7 @@ import {
 import {
   getMemoryStore,
   isSafePublicHttpUrl,
+  isSafePublicHttpUrlResolved,
   signCheckoutToken,
   type IncomingAndroidSms,
 } from './server-gateway';
@@ -408,7 +409,7 @@ async function deliverSignedWebhook(params: {
   }
 
   let httpStatus = 0;
-  if (isSafePublicHttpUrl(params.targetUrl)) {
+  if (await isSafePublicHttpUrlResolved(params.targetUrl)) {
     try {
       const signature = params.secret
         ? crypto
@@ -430,6 +431,7 @@ async function deliverSignedWebhook(params: {
           'X-BirrGate-Event': params.event,
         },
         body: params.payloadJson,
+        redirect: 'manual',
         signal: AbortSignal.timeout(4000),
       });
       httpStatus = res.status;
@@ -780,10 +782,13 @@ export function getWorkspaceSnapshotForUser(_user: AuthUser): WorkspaceState {
       p.status === 'active' &&
       Boolean(pendingReveals[p.id]) &&
       (p.ownerId === _user.id || _user.role === 'master');
-    return {
-      ...p,
-      secretRevealAvailable: canClaimSecret,
-    };
+    return sanitizeProjectForActor(
+      {
+        ...p,
+        secretRevealAvailable: canClaimSecret,
+      },
+      _user
+    );
   });
 
   return {
@@ -1566,11 +1571,52 @@ export async function reconcilePendingIncomingSmsForTx(txRef: string): Promise<{
   return { matched: false };
 }
 
-export function ensureWorkspaceReceipt(txRef: string): ReceiptRecord {
+export function sanitizeProjectForActor(
+  project: MerchantProject,
+  actor: AuthUser
+): MerchantProject {
+  const isMasterActor =
+    actor.role === 'master' && actor.username === MASTER_USERNAME;
+  const isOwner = project.ownerId === actor.id;
+  const isRestrictedStatus =
+    project.status === 'pending_approval' || project.status === 'rejected';
+
+  return {
+    ...project,
+    secretKeyHash: '',
+    webhookSecret:
+      isMasterActor || (isOwner && !isRestrictedStatus)
+        ? project.webhookSecret
+        : undefined,
+    allowedDeviceIds:
+      isMasterActor || isOwner ? project.allowedDeviceIds : undefined,
+    androidPairingCode:
+      isMasterActor || !isRestrictedStatus ? project.androidPairingCode : '',
+  };
+}
+
+export function ensureWorkspaceReceipt(
+  txRef: string,
+  actor?: AuthUser
+): ReceiptRecord {
   const state = loadWorkspaceState();
   const tx = state.transactions.find((t) => t.txRef === txRef);
   if (!tx) {
     throw new Error('Transaction not found.');
+  }
+  if (actor) {
+    const isMasterActor =
+      actor.role === 'master' && actor.username === MASTER_USERNAME;
+    const project = state.projects.find((p) => p.id === tx.projectId);
+    if (
+      !isMasterActor &&
+      tx.ownerId !== actor.id &&
+      project?.ownerId !== actor.id
+    ) {
+      throw new Error(
+        'FORBIDDEN: Only the project owner or Master User can issue receipts for this transaction.'
+      );
+    }
   }
   const existing = state.receipts.find((r) => r.txRef === txRef);
   if (existing) return existing;

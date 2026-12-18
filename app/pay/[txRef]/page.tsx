@@ -53,7 +53,7 @@ export default function HostedTelebirrCheckoutPage({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="min-h-screen bg-transparent flex items-center justify-center p-6">
           <div className="w-full max-w-md">
             <BrandLoadingScreen compact />
           </div>
@@ -334,18 +334,18 @@ function CheckoutContent({ txRef }: { txRef: string }) {
 
   if (loading || !minSplashDone) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6">
+      <div className="min-h-screen bg-transparent flex items-center justify-center p-4 sm:p-6">
         <BrandLoadingScreen />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-transparent flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md space-y-4">
         <div className="flex items-center justify-between">
           <Link
-            href="/"
+            href="/console"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -357,7 +357,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
         </div>
 
         {!session ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
+          <div className="glass-surface-strong rounded-2xl p-8 text-center space-y-3">
             <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
             <h1 className="text-base font-semibold text-slate-900">
               Checkout Session Not Found
@@ -367,15 +367,15 @@ function CheckoutContent({ txRef }: { txRef: string }) {
             </p>
             <Link
               href="/"
-              className="inline-flex items-center justify-center px-4 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg"
+              className="inline-flex items-center justify-center px-4 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald rounded-lg"
             >
               Return to BirrGate
             </Link>
           </div>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="glass-surface-strong rounded-2xl overflow-hidden">
             {/* Merchant & Amount Header */}
-            <div className="p-6 border-b border-slate-200 space-y-2">
+            <div className="p-6 border-b border-slate-300/60 space-y-2">
               <div className="flex items-center justify-between text-xs text-slate-500">
                 <span className="font-medium text-slate-700">
                   {session.projectName}
@@ -411,7 +411,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                   </div>
                 </div>
 
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
+                <div className="p-4 glass-subtle rounded-lg space-y-2 text-xs">
                   <div className="flex justify-between">
                     <span className="text-slate-500">Telebirr Reference</span>
                     <span className="font-mono font-semibold text-slate-900">
@@ -429,7 +429,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                   return safeReturn ? (
                     <a
                       href={safeReturn}
-                      className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors"
+                      className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald rounded-lg transition-colors"
                     >
                       Continue to Merchant
                     </a>
@@ -452,7 +452,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                 <button
                   type="button"
                   onClick={() => void loadSession()}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 glass-btn rounded-lg"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   Refresh Status
@@ -468,7 +468,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                     </h1>
                     <p className="text-xs text-slate-600 mt-1">
                       We received your Telebirr reference number{' '}
-                      <code className="font-mono font-semibold text-slate-900 bg-slate-100 px-1 py-0.5 rounded">
+                      <code className="font-mono font-semibold text-slate-900 bg-white/70 border border-white/80 px-1 py-0.5 rounded">
                         {session.telebirrRefNumber}
                       </code>
                       . Our Android verifier is confirming the incoming Telebirr SMS for{' '}
@@ -480,7 +480,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 p-3 bg-amber-50/80 border border-amber-200 rounded-lg text-xs text-amber-900">
+                <div className="flex items-center gap-2.5 p-3 bg-amber-50/75 border border-amber-200/80 rounded-lg text-xs text-amber-900">
                   <span className="relative flex h-2.5 w-2.5 shrink-0">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
@@ -498,7 +498,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                     type="button"
                     onClick={() => void loadSession()}
                     disabled={loading}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-60"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 glass-btn rounded-lg transition-colors disabled:opacity-60"
                   >
                     <RefreshCw className={`w-4 h-4 ${isPolling || loading ? 'animate-spin text-emerald-700' : ''}`} />
                     <span>{isPolling ? 'Checking Status...' : 'Check Confirmation Status'}</span>
@@ -531,7 +531,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                     <span>1. Send exact ETB via Telebirr</span>
                   </div>
 
-                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+                  <div className="p-4 glass-subtle rounded-lg space-y-3">
                     <div>
                       <p className="text-[11px] text-slate-500">Receiver Account Name</p>
                       <p className="text-sm font-semibold text-slate-900">
@@ -548,7 +548,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                       <button
                         type="button"
                         onClick={copyPhone}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-md"
                       >
                         {copiedPhone ? (
                           <>
@@ -589,7 +589,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                       onChange={(e) => setTelebirrRefInput(e.target.value)}
                       placeholder="e.g. BJU89K2L1M"
                       required
-                      className="w-full px-3 py-2.5 text-sm font-mono uppercase bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+                      className="w-full px-3 py-2.5 text-sm font-mono uppercase glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
                     />
                     <p className="text-[11px] text-slate-500 mt-1">
                       Found in your Telebirr SMS receipt after &ldquo;transaction number is&rdquo;.
@@ -599,7 +599,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                   {error && (
                     <div
                       role="alert"
-                      className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg"
+                      className="p-3 text-xs font-medium text-rose-800 bg-rose-50/80 border border-rose-200/80 rounded-lg"
                     >
                       {error}
                     </div>
@@ -608,7 +608,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full py-2.5 px-4 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors"
+                    className="w-full py-2.5 px-4 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald disabled:opacity-60 rounded-lg transition-colors"
                   >
                     {submitting ? 'Submitting Reference...' : 'Confirm I Have Paid'}
                   </button>
@@ -645,7 +645,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
 
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
-            <div className="w-5 h-5 rounded overflow-hidden border border-slate-200 bg-white p-0.5 shrink-0">
+            <div className="w-5 h-5 rounded overflow-hidden border border-white/80 bg-white/95 p-0.5 shrink-0">
               <Image
                 src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
                 alt="BirrGate"

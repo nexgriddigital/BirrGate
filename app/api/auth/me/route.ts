@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   ensureAuthStoreReady,
-  getGatewaySettings,
+  getGatewaySettingsForActor,
   requireAuthenticatedRequest,
   toPublicUser,
 } from '@/lib/auth-server';
@@ -18,7 +18,7 @@ export function GET(req: NextRequest) {
 
   return NextResponse.json({
     user: toPublicUser(user),
-    settings: getGatewaySettings(),
+    settings: getGatewaySettingsForActor(user),
   });
   });
 }

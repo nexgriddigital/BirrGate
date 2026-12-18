@@ -538,12 +538,12 @@ function AuthenticatedMobileApp() {
   const orgName = settings?.organizationName || user.organization;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-transparent text-slate-900 flex flex-col">
       {/* Compact Mobile Top App Bar (56px) */}
-      <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-slate-200">
+      <header className="sticky top-0 z-30 h-14 glass-bar">
         <div className="max-w-3xl mx-auto h-full px-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg overflow-hidden border border-slate-200 bg-white p-1 shrink-0">
+            <div className="w-8 h-8 rounded-lg overflow-hidden border border-white/80 bg-white/95 p-1 shrink-0">
               <Image
                 src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
                 alt="BirrGate"
@@ -568,15 +568,15 @@ function AuthenticatedMobileApp() {
               type="button"
               onClick={() => void handleManualRefresh()}
               aria-label="Refresh workspace"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-white/60"
             >
               <RefreshCw
                 className={`w-4 h-4 ${refreshing ? 'animate-spin text-emerald-700' : ''}`}
               />
             </button>
             <Link
-              href="/"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+              href="/console"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg whitespace-nowrap"
             >
               <span>Console</span>
               <ExternalLink className="w-3 h-3" />
@@ -588,7 +588,7 @@ function AuthenticatedMobileApp() {
       {/* Scrollable Mobile Content Area */}
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 pt-4 pb-24 space-y-5">
         {notice && (
-          <div className="p-3.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
+          <div className="p-3.5 text-xs font-medium text-emerald-900 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-xl flex items-center justify-between gap-3">
             <span>{notice}</span>
             <button
               type="button"
@@ -602,7 +602,7 @@ function AuthenticatedMobileApp() {
 
         {/* Active Project Selector Strip */}
         {!loadingWorkspace && projects.length > 0 && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="glass-surface rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <label
                 htmlFor="mobile-companion-project"
@@ -614,7 +614,7 @@ function AuthenticatedMobileApp() {
                 id="mobile-companion-project"
                 value={activeProject?.id || ''}
                 onChange={(e) => setActiveProjectId(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full px-3 py-2 text-xs font-medium glass-input rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -651,7 +651,7 @@ function AuthenticatedMobileApp() {
                       onClick={() =>
                         copyText('pairing', activeProject.androidPairingCode)
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-slate-700 glass-btn rounded-lg whitespace-nowrap shrink-0"
                     >
                       {copiedId === 'pairing' ? (
                         <>
@@ -683,7 +683,7 @@ function AuthenticatedMobileApp() {
               <>
                 {/* Summary KPI Pair */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                  <div className="glass-surface rounded-2xl p-4">
                     <p className="text-xs text-slate-500">Settled Volume</p>
                     <p className="mt-1.5 text-xl font-bold font-mono tabular-nums text-slate-900">
                       {formatEtb(settledEtb)}
@@ -695,7 +695,7 @@ function AuthenticatedMobileApp() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('verify')}
-                    className="bg-white border border-slate-200 rounded-2xl p-4 text-left hover:border-emerald-300 transition-colors"
+                    className="glass-surface rounded-2xl p-4 text-left hover:border-emerald-300 transition-colors"
                   >
                     <p className="text-xs text-slate-500">Awaiting SMS</p>
                     <p className="mt-1.5 text-xl font-bold font-mono tabular-nums text-amber-700">
@@ -708,7 +708,7 @@ function AuthenticatedMobileApp() {
                 </div>
 
                 {/* Quick Payment Link Form */}
-                <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+                <section className="glass-surface rounded-2xl p-5 space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h1 className="text-base font-semibold text-slate-900">
@@ -721,12 +721,12 @@ function AuthenticatedMobileApp() {
                   </div>
 
                   {projects.length === 0 ? (
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 space-y-3">
+                    <div className="p-4 glass-subtle rounded-xl text-xs text-slate-600 space-y-3">
                       <p>
                         No merchant projects are configured yet. Create your first project in the full console to start collecting Telebirr payments.
                       </p>
                       <Link
-                        href="/"
+                        href="/console"
                         className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl"
                       >
                         Open Console to Create Project
@@ -735,7 +735,7 @@ function AuthenticatedMobileApp() {
                   ) : (
                     <form onSubmit={handleCreateQuickPayment} className="space-y-4">
                       {activeProject && activeProject.status !== 'active' && (
-                        <div className="p-3 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-xl">
+                        <div className="p-3 text-xs font-medium text-amber-900 bg-amber-50/75 backdrop-blur-md border border-amber-200/80 rounded-xl">
                           {activeProject.status === 'pending_approval'
                             ? 'Awaiting Master User (Amanueal_G) approval before this project can generate Telebirr payment links.'
                             : activeProject.status === 'rejected'
@@ -759,7 +759,7 @@ function AuthenticatedMobileApp() {
                               className={`min-h-[40px] rounded-xl text-xs font-mono font-semibold border transition-colors ${
                                 amountInput === preset
                                   ? 'bg-emerald-700 text-white border-emerald-700'
-                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                  : 'bg-white/55 text-slate-700 border-white/75 hover:bg-white/85'
                               }`}
                             >
                               {preset}
@@ -774,7 +774,7 @@ function AuthenticatedMobileApp() {
                           required
                           value={amountInput}
                           onChange={(e) => setAmountInput(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-base font-mono tabular-nums bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          className="w-full px-3.5 py-2.5 text-base font-mono tabular-nums glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                         />
                       </div>
 
@@ -792,7 +792,7 @@ function AuthenticatedMobileApp() {
                           value={customerNameInput}
                           onChange={(e) => setCustomerNameInput(e.target.value)}
                           placeholder="e.g. Abebe Bikila"
-                          className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                         />
                       </div>
 
@@ -809,14 +809,14 @@ function AuthenticatedMobileApp() {
                           value={descInput}
                           onChange={(e) => setDescInput(e.target.value)}
                           placeholder="Invoice #402"
-                          className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                         />
                       </div>
 
                       {collectError && (
                         <div
                           role="alert"
-                          className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl"
+                          className="p-3 text-xs font-medium text-rose-700 bg-rose-50/75 backdrop-blur-md border border-rose-200/80 rounded-xl"
                         >
                           {collectError}
                         </div>
@@ -834,7 +834,7 @@ function AuthenticatedMobileApp() {
                   )}
 
                   {latestCreatedTx && (
-                    <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-3">
+                    <div className="p-4 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-xl space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <p className="text-xs font-semibold text-emerald-950">
@@ -861,7 +861,7 @@ function AuthenticatedMobileApp() {
                         </button>
                         <Link
                           href={getCheckoutPath(latestCreatedTx)}
-                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl"
+                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 glass-btn rounded-xl"
                         >
                           Open
                           <ArrowUpRight className="w-3.5 h-3.5" />
@@ -877,7 +877,7 @@ function AuthenticatedMobileApp() {
               <section className="space-y-4">
                 <form
                   onSubmit={handleVerifySmsSubmit}
-                  className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4"
+                  className="glass-surface rounded-2xl p-5 space-y-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -890,7 +890,7 @@ function AuthenticatedMobileApp() {
                       <button
                         type="button"
                         onClick={() => void handlePasteFromClipboard()}
-                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg"
                       >
                         <ClipboardPaste className="w-3.5 h-3.5" />
                         Paste
@@ -898,7 +898,7 @@ function AuthenticatedMobileApp() {
                       <button
                         type="button"
                         onClick={() => handleFillPendingOrder()}
-                        className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg"
+                        className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50/75 border border-emerald-200/80 hover:bg-emerald-100/85 rounded-lg"
                       >
                         Fill Pending
                       </button>
@@ -917,7 +917,7 @@ function AuthenticatedMobileApp() {
                       type="text"
                       value={deviceId}
                       onChange={(e) => setDeviceId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      className="w-full px-3 py-2 text-xs font-mono glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                     />
                   </div>
 
@@ -935,12 +935,12 @@ function AuthenticatedMobileApp() {
                       value={smsText}
                       onChange={(e) => setSmsText(e.target.value)}
                       placeholder="Paste incoming Telebirr SMS here (e.g. You have received ETB 500.00... Your transaction number is ...)"
-                      className="w-full px-3.5 py-2.5 text-xs font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      className="w-full px-3.5 py-2.5 text-xs font-mono glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                     />
                   </div>
 
                   {/* Live Extraction Preview */}
-                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
+                  <div className="p-3.5 glass-subtle rounded-xl space-y-2 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-slate-500">Valid Incoming SMS</span>
                       <span
@@ -974,11 +974,11 @@ function AuthenticatedMobileApp() {
                       role="status"
                       className={`p-3.5 rounded-xl border text-xs font-medium space-y-2 ${
                         verifyBanner.status === 'matched'
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          ? 'bg-emerald-50/75 backdrop-blur-md border-emerald-200/80 text-emerald-900'
                           : verifyBanner.status === 'amount_mismatch' ||
                               verifyBanner.status === 'error'
-                            ? 'bg-rose-50 border-rose-200 text-rose-900'
-                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                            ? 'bg-rose-50/75 backdrop-blur-md border-rose-200/80 text-rose-900'
+                            : 'bg-amber-50/75 backdrop-blur-md border-amber-200/80 text-amber-900'
                       }`}
                     >
                       <p>{verifyBanner.message}</p>
@@ -996,7 +996,7 @@ function AuthenticatedMobileApp() {
                   )}
 
                   {activeProject && activeProject.status !== 'active' && (
-                    <div className="p-3 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-xl">
+                    <div className="p-3 text-xs font-medium text-amber-900 bg-amber-50/75 backdrop-blur-md border border-amber-200/80 rounded-xl">
                       {activeProject.status === 'pending_approval'
                         ? 'Awaiting Master User (Amanueal_G) approval before SMS verification can run on this project.'
                         : activeProject.status === 'rejected'
@@ -1019,8 +1019,8 @@ function AuthenticatedMobileApp() {
                 </form>
 
                 {/* Recent SMS Confirmations */}
-                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-200">
+                <div className="glass-surface rounded-2xl overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-300/55">
                     <h2 className="text-sm font-semibold text-slate-900">
                       Recent SMS Verifications
                     </h2>
@@ -1030,7 +1030,7 @@ function AuthenticatedMobileApp() {
                       No incoming Telebirr SMS verifications recorded yet.
                     </p>
                   ) : (
-                    <div className="divide-y divide-slate-200">
+                    <div className="divide-y divide-slate-300/55">
                       {smsConfirmations.slice(0, 5).map((item) => (
                         <div key={item.id} className="p-4 space-y-1">
                           <div className="flex items-center justify-between gap-2 text-xs">
@@ -1074,7 +1074,7 @@ function AuthenticatedMobileApp() {
                       className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-xl whitespace-nowrap shrink-0 transition-colors ${
                         orderFilter === tab.id
                           ? 'bg-slate-900 text-white'
-                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                          : 'glass-btn text-slate-700'
                       }`}
                     >
                       {tab.label}
@@ -1083,7 +1083,7 @@ function AuthenticatedMobileApp() {
                 </div>
 
                 {filteredOrders.length === 0 ? (
-                  <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
+                  <div className="glass-surface rounded-2xl p-8 text-center space-y-2">
                     <p className="text-sm font-medium text-slate-900">
                       No matching Telebirr orders
                     </p>
@@ -1098,7 +1098,7 @@ function AuthenticatedMobileApp() {
                       return (
                         <article
                           key={tx.txRef}
-                          className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"
+                          className="glass-surface rounded-2xl p-4 space-y-3"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
@@ -1148,7 +1148,7 @@ function AuthenticatedMobileApp() {
                               <button
                                 type="button"
                                 onClick={() => handleFillPendingOrder(tx)}
-                                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-xl"
+                                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-50/75 backdrop-blur-md border border-amber-200/80 hover:bg-amber-100 rounded-xl"
                               >
                                 <Smartphone className="w-3.5 h-3.5" />
                                 Verify SMS
@@ -1156,7 +1156,7 @@ function AuthenticatedMobileApp() {
                             )}
                             <Link
                               href={getCheckoutPath(tx)}
-                              className="min-h-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl"
+                              className="min-h-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 glass-btn rounded-xl"
                             >
                               Checkout
                               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1172,9 +1172,9 @@ function AuthenticatedMobileApp() {
 
             {activeTab === 'account' && (
               <section className="space-y-4">
-                <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-                  <div className="flex items-center gap-3 pb-4 border-b border-slate-200">
-                    <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
+                <div className="glass-surface rounded-2xl p-5 space-y-4">
+                  <div className="flex items-center gap-3 pb-4 border-b border-slate-300/55">
+                    <div className="w-10 h-10 rounded-full bg-emerald-50/80 border border-emerald-200/80 flex items-center justify-center text-emerald-800 shrink-0">
                       <ShieldCheck className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
@@ -1215,7 +1215,7 @@ function AuthenticatedMobileApp() {
                   </dl>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                <div className="glass-surface rounded-2xl p-5 space-y-3">
                   <h2 className="text-sm font-semibold text-slate-900">
                     Mobile App & Console Controls
                   </h2>
@@ -1225,15 +1225,15 @@ function AuthenticatedMobileApp() {
                   <div className="flex flex-col gap-2.5 pt-1">
                     <PWAInstallButton className="w-full" />
                     <Link
-                      href="/"
-                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                      href="/console"
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 glass-btn rounded-xl transition-colors"
                     >
                       <ExternalLink className="w-4 h-4" />
                       Open Full Merchant Console
                     </Link>
                     <Link
                       href="/legal"
-                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors"
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 glass-btn rounded-xl transition-colors"
                     >
                       <FileText className="w-4 h-4" />
                       Legal &amp; Compliance
@@ -1241,7 +1241,7 @@ function AuthenticatedMobileApp() {
                     <button
                       type="button"
                       onClick={() => void logout()}
-                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-xl transition-colors"
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-rose-700 bg-rose-50/75 backdrop-blur-md border border-rose-200/80 hover:bg-rose-100 rounded-xl transition-colors"
                     >
                       <LogOut className="w-4 h-4" />
                       Sign out
@@ -1256,7 +1256,7 @@ function AuthenticatedMobileApp() {
       {/* Mobile Bottom Tab Bar (56px + safe area) */}
       <nav
         aria-label="Mobile companion navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+        className="fixed bottom-0 left-0 right-0 z-40 glass-bar-bottom pb-[env(safe-area-inset-bottom)]"
       >
         <div className="max-w-3xl mx-auto grid grid-cols-4 h-14">
           {(

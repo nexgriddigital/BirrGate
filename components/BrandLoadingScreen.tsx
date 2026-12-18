@@ -37,7 +37,7 @@ export function BrandLoadingScreen({
       aria-label="Loading BirrGate Pay"
       className={
         compact
-          ? 'bg-white border border-slate-200 rounded-xl p-8 flex flex-col items-center justify-center text-center gap-4'
+          ? 'glass-surface rounded-2xl p-8 flex flex-col items-center justify-center text-center gap-4'
           : 'min-h-[60vh] flex flex-col items-center justify-center text-center gap-4 py-16'
       }
     >
@@ -50,7 +50,7 @@ export function BrandLoadingScreen({
           aria-hidden="true"
           className="absolute inset-0 rounded-full border-[2.5px] border-transparent border-t-emerald-600 border-r-blue-900 animate-[spin_1.35s_linear_infinite]"
         />
-        <div className="relative w-14 h-14 rounded-full bg-white border border-slate-100 shadow-xs p-2.5 flex items-center justify-center animate-pulse">
+        <div className="relative w-14 h-14 rounded-full bg-white/95 border border-white shadow-xs p-2.5 flex items-center justify-center animate-pulse">
           <Image
             src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
             alt="BirrGate Logo"

@@ -98,7 +98,7 @@ export function CreateProjectModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center glass-overlay p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-project-title"
@@ -106,8 +106,8 @@ export function CreateProjectModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg my-auto bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+      <div className="w-full max-w-lg my-auto glass-modal rounded-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-300/60">
           <div>
             <h2 id="create-project-title" className="text-base font-semibold text-slate-900">
               Create Integration Project
@@ -122,7 +122,7 @@ export function CreateProjectModal({
             type="button"
             onClick={onClose}
             aria-label="Close create project dialog"
-            className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+            className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-white/60 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -130,7 +130,7 @@ export function CreateProjectModal({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {!isMaster && (
-            <div className="p-3 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg leading-relaxed">
+            <div className="p-3 text-xs text-amber-900 bg-amber-50/75 border border-amber-200/80 rounded-lg leading-relaxed">
               Projects created by Operators or Admins start in{' '}
               <span className="font-semibold">Pending Master Approval</span>. API keys, payment links, and Android SMS pairing activate once the Master User (<code className="font-mono">Amanueal_G</code>) approves the project.
             </div>
@@ -139,7 +139,7 @@ export function CreateProjectModal({
           {error && (
             <div
               role="alert"
-              className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg"
+              className="p-3 text-xs font-medium text-rose-800 bg-rose-50/75 border border-rose-200/80 rounded-lg"
             >
               {error}
             </div>
@@ -156,7 +156,7 @@ export function CreateProjectModal({
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Addis Coffee Shop"
               required
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+              className="w-full px-3 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
             />
           </div>
 
@@ -164,13 +164,13 @@ export function CreateProjectModal({
             <span className="block text-xs font-medium text-slate-700 mb-1.5">
               Key Environment
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 bg-slate-900/5 border border-white/60 rounded-lg">
               <button
                 type="button"
                 onClick={() => setEnvironment('test')}
                 className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                   environment === 'test'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white/90 text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -181,7 +181,7 @@ export function CreateProjectModal({
                 onClick={() => setEnvironment('live')}
                 className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                   environment === 'live'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white/90 text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -202,7 +202,7 @@ export function CreateProjectModal({
                 onChange={(e) => setTelebirrNumber(e.target.value)}
                 placeholder="0911223344"
                 required
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+                className="w-full px-3 py-2 text-sm font-mono glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
               />
             </div>
 
@@ -217,7 +217,7 @@ export function CreateProjectModal({
                 onChange={(e) => setTelebirrAccountName(e.target.value)}
                 placeholder="Addis Coffee PLC"
                 required
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+                className="w-full px-3 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
               />
             </div>
           </div>
@@ -232,7 +232,7 @@ export function CreateProjectModal({
               value={webhookUrl}
               onChange={(e) => setWebhookUrl(e.target.value)}
               placeholder="https://yourapp.et/api/webhooks/birrgate"
-              className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+              className="w-full px-3 py-2 text-sm font-mono glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
             />
           </div>
 
@@ -246,7 +246,7 @@ export function CreateProjectModal({
               value={returnUrl}
               onChange={(e) => setReturnUrl(e.target.value)}
               placeholder="https://yourapp.et/orders/success"
-              className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+              className="w-full px-3 py-2 text-sm font-mono glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
             />
           </div>
 
@@ -260,25 +260,25 @@ export function CreateProjectModal({
               value={allowedDevicesInput}
               onChange={(e) => setAllowedDevicesInput(e.target.value)}
               placeholder="e.g. bg-dev-9f4a2c18, android-id-7b3e1d"
-              className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+              className="w-full px-3 py-2 text-sm font-mono glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
             />
             <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
               Comma-separated unique IDs (8–80 chars) from your SMS verifier APK. Do not use generic phone models like Pixel or Samsung.
             </p>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-300/60">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+              className="px-4 py-2 text-sm font-medium text-slate-700 glass-btn rounded-lg transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+              className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
               {submitting
                 ? isMaster

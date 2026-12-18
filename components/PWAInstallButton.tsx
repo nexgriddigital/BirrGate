@@ -50,7 +50,7 @@ export function PWAInstallButton({
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className={`inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-medium transition-colors whitespace-nowrap ${
+          className={`inline-flex items-center justify-center gap-2 rounded-lg glass-btn text-slate-800 font-medium transition-colors whitespace-nowrap ${
             compact ? 'px-3 py-2 text-xs min-h-[40px]' : 'px-4 py-2.5 text-sm min-h-[44px]'
           } ${className}`}
         >
@@ -60,7 +60,7 @@ export function PWAInstallButton({
 
         {showIOSGuide && (
           <div
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center glass-overlay p-0 sm:p-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="ios-install-title"
@@ -68,7 +68,7 @@ export function PWAInstallButton({
               if (e.target === e.currentTarget) setShowIOSGuide(false);
             }}
           >
-            <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-white border border-slate-200 p-6 space-y-4 shadow-xl">
+            <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl glass-modal p-6 space-y-4 shadow-xl">
               <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto sm:hidden" />
               <div className="flex items-start justify-between gap-3">
                 <div>

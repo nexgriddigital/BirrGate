@@ -32,7 +32,7 @@ export default function LegalCenterPage() {
   return (
     <LegalDocumentShell activeSlug="overview">
       <div className="space-y-10">
-        <header className="pb-8 border-b border-slate-200 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <header className="pb-8 border-b border-slate-300/60 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div className="space-y-3 max-w-2xl">
             <p className="text-xs font-medium text-slate-500 tabular-nums">
               {LEGAL_OPERATOR.organization} · Version {LEGAL_VERSION} · Effective {LEGAL_EFFECTIVE_DATE}
@@ -54,12 +54,12 @@ export default function LegalCenterPage() {
           >
             Published Policies
           </h2>
-          <div className="divide-y divide-slate-200 border-t border-b border-slate-200">
+          <div className="divide-y divide-slate-300/60 border-t border-b border-slate-300/60">
             {LEGAL_DOCUMENTS.map((doc, index) => (
               <Link
                 key={doc.slug}
                 href={`/legal/${doc.slug}`}
-                className="group py-5 flex items-start justify-between gap-6 transition-colors hover:bg-slate-50/80 -mx-3 px-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                className="group py-5 flex items-start justify-between gap-6 transition-colors hover:bg-white/55 -mx-3 px-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
               >
                 <div className="space-y-1.5 min-w-0">
                   <p className="text-xs text-slate-500 tabular-nums">
@@ -90,8 +90,8 @@ export default function LegalCenterPage() {
               Replace the pending registration fields below with your verified business registration, TIN, and registered office address before accepting live public payments.
             </p>
           </div>
-          <div className="overflow-x-auto border-t border-b border-slate-200">
-            <dl className="divide-y divide-slate-200 text-sm">
+          <div className="overflow-x-auto border-t border-b border-slate-300/60">
+            <dl className="divide-y divide-slate-300/60 text-sm">
               {ENTITY_ROWS.map((row) => (
                 <div
                   key={row.label}

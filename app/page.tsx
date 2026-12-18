@@ -1,5 +1,5 @@
-import { GatewayConsole } from '@/components/GatewayConsole';
+import { LandingPage } from '@/components/LandingPage';
 
 export default function HomePage() {
-  return <GatewayConsole />;
+  return <LandingPage />;
 }

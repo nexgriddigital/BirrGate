@@ -51,7 +51,7 @@ export default async function LegalDocumentPage({
   return (
     <LegalDocumentShell activeSlug={doc.slug} sections={doc.sections}>
       <div className="space-y-10">
-        <header className="pb-8 border-b border-slate-200 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <header className="pb-8 border-b border-slate-300/60 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div className="space-y-3 max-w-2xl">
             <p className="text-xs font-medium text-slate-500 tabular-nums">
               {doc.audience} · Version {LEGAL_VERSION} · Last updated {doc.lastUpdated}
@@ -92,7 +92,7 @@ export default async function LegalDocumentPage({
                 </ul>
               )}
               {section.callout && (
-                <blockquote className="mt-3 p-4 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 leading-relaxed">
+                <blockquote className="mt-3 p-4 glass-subtle rounded-lg text-sm font-medium text-slate-800 leading-relaxed">
                   {section.callout}
                 </blockquote>
               )}
@@ -100,7 +100,7 @@ export default async function LegalDocumentPage({
           ))}
         </div>
 
-        <div className="pt-6 border-t border-slate-200 text-xs text-slate-500">
+        <div className="pt-6 border-t border-slate-300/60 text-xs text-slate-500">
           Questions about this document? Contact {LEGAL_OPERATOR.organization} at{' '}
           <a
             href={`mailto:${LEGAL_OPERATOR.contactEmail}`}
@@ -113,12 +113,12 @@ export default async function LegalDocumentPage({
 
         <nav
           aria-label="Adjacent legal documents"
-          className="no-print pt-6 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4"
+          className="no-print pt-6 border-t border-slate-300/60 grid grid-cols-1 sm:grid-cols-2 gap-4"
         >
           {prev ? (
             <Link
               href={`/legal/${prev.slug}`}
-              className="group p-4 border border-slate-200 hover:border-slate-300 hover:bg-slate-50 rounded-lg transition-colors flex flex-col gap-1"
+              className="group p-4 glass-subtle hover:bg-white/70 hover:border-white rounded-xl transition-colors flex flex-col gap-1"
             >
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -131,7 +131,7 @@ export default async function LegalDocumentPage({
           ) : (
             <Link
               href="/legal"
-              className="group p-4 border border-slate-200 hover:border-slate-300 hover:bg-slate-50 rounded-lg transition-colors flex flex-col gap-1"
+              className="group p-4 glass-subtle hover:bg-white/70 hover:border-white rounded-xl transition-colors flex flex-col gap-1"
             >
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -146,7 +146,7 @@ export default async function LegalDocumentPage({
           {next ? (
             <Link
               href={`/legal/${next.slug}`}
-              className="group p-4 border border-slate-200 hover:border-slate-300 hover:bg-slate-50 rounded-lg transition-colors flex flex-col sm:items-end gap-1"
+              className="group p-4 glass-subtle hover:bg-white/70 hover:border-white rounded-xl transition-colors flex flex-col sm:items-end gap-1"
             >
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
                 Next
@@ -159,7 +159,7 @@ export default async function LegalDocumentPage({
           ) : (
             <Link
               href="/legal"
-              className="group p-4 border border-slate-200 hover:border-slate-300 hover:bg-slate-50 rounded-lg transition-colors flex flex-col sm:items-end gap-1"
+              className="group p-4 glass-subtle hover:bg-white/70 hover:border-white rounded-xl transition-colors flex flex-col sm:items-end gap-1"
             >
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
                 All policies

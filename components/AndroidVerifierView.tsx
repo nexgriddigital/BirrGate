@@ -240,7 +240,7 @@ val request = Request.Builder()
         </div>
         <Link
           href="/mobile"
-          className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-emerald-800 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           <Smartphone className="w-4 h-4 shrink-0" />
           <span>Open Mobile Companion App</span>
@@ -270,7 +270,7 @@ val request = Request.Builder()
             {pendingOrders.map((p) => (
               <div
                 key={p.txRef}
-                className="bg-white border border-amber-200/80 rounded-lg p-4 space-y-3 shadow-xs"
+                className="glass-surface border-amber-300/80 rounded-xl p-4 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -286,7 +286,7 @@ val request = Request.Builder()
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-xs bg-slate-50 p-2 rounded border border-slate-100">
+                <div className="flex items-center justify-between text-xs glass-subtle p-2 rounded">
                   <span className="text-slate-500">Customer Telebirr Ref:</span>
                   <code className="font-mono font-bold text-slate-900">
                     {p.telebirrRefNumber || 'Awaiting entry'}
@@ -317,7 +317,7 @@ val request = Request.Builder()
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+          className="lg:col-span-7 glass-surface rounded-xl p-6 space-y-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -331,7 +331,7 @@ val request = Request.Builder()
                 type="button"
                 disabled={transactions.length === 0}
                 onClick={() => loadSample('match')}
-                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-md transition-colors"
+                className="px-2.5 py-1 text-xs font-medium text-slate-700 glass-btn disabled:opacity-50 rounded-md transition-colors"
               >
                 Fill From Pending Order
               </button>
@@ -339,14 +339,14 @@ val request = Request.Builder()
                 type="button"
                 disabled={transactions.length === 0}
                 onClick={() => loadSample('mismatch')}
-                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-md transition-colors"
+                className="px-2.5 py-1 text-xs font-medium text-slate-700 glass-btn disabled:opacity-50 rounded-md transition-colors"
               >
                 Test Amount Mismatch
               </button>
               <button
                 type="button"
                 onClick={() => loadSample('unknown')}
-                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+                className="px-2.5 py-1 text-xs font-medium text-slate-700 glass-btn rounded-md transition-colors"
               >
                 Test Unknown Ref
               </button>
@@ -363,7 +363,7 @@ val request = Request.Builder()
                 value={targetProject?.id || ''}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
                 disabled={projects.length === 0}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:bg-slate-50 disabled:text-slate-500"
+                className="w-full px-3 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:bg-white/45 disabled:text-slate-500"
               >
                 {projects.length === 0 ? (
                   <option value="">No projects created yet</option>
@@ -393,7 +393,7 @@ val request = Request.Builder()
                 type="text"
                 value={deviceId}
                 onChange={(e) => setDeviceId(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full px-3 py-2 text-sm font-mono glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
           </div>
@@ -409,7 +409,7 @@ val request = Request.Builder()
               onChange={(e) => setSmsText(e.target.value)}
               placeholder="Paste incoming Telebirr SMS receipt here (e.g. You have received ETB 500.00... Your transaction number is ...)"
               required
-              className="w-full px-3 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full px-3 py-2.5 text-sm font-mono glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
@@ -418,10 +418,10 @@ val request = Request.Builder()
               role="status"
               className={`p-3.5 rounded-lg border text-xs font-medium flex flex-wrap items-center justify-between gap-3 ${
                 resultBanner.status === 'matched'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  ? 'bg-emerald-50/75 backdrop-blur-md border-emerald-200/80 text-emerald-900'
                   : resultBanner.status === 'amount_mismatch' || resultBanner.status === 'error'
-                    ? 'bg-rose-50 border-rose-200 text-rose-900'
-                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                    ? 'bg-rose-50/75 backdrop-blur-md border-rose-200/80 text-rose-900'
+                    : 'bg-amber-50/75 backdrop-blur-md border-amber-200/80 text-amber-900'
               }`}
             >
               <span>{resultBanner.message}</span>
@@ -439,7 +439,7 @@ val request = Request.Builder()
           )}
 
           {targetProject && targetProject.status !== 'active' && (
-            <div className="p-3 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg">
+            <div className="p-3 text-xs font-medium text-amber-900 bg-amber-50/75 backdrop-blur-md border border-amber-200/80 rounded-lg">
               {targetProject.status === 'pending_approval'
                 ? 'Target project is awaiting Master User (Amanueal_G) approval before SMS confirmations are accepted.'
                 : targetProject.status === 'rejected'
@@ -483,7 +483,7 @@ val request = Request.Builder()
         </form>
 
         {/* Live Extracted Fields Preview */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-5">
+        <div className="lg:col-span-5 glass-surface rounded-xl p-6 flex flex-col justify-between space-y-5">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               Live SMS Extraction Preview
@@ -523,7 +523,7 @@ val request = Request.Builder()
           </div>
 
           {!liveParsed.ok && liveParsed.reason && (
-            <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">
+            <p className="text-xs text-rose-700 bg-rose-50/75 backdrop-blur-md border border-rose-200/80 rounded-lg p-3">
               {liveParsed.reason}
             </p>
           )}
@@ -531,7 +531,7 @@ val request = Request.Builder()
       </div>
 
       {/* Android Kotlin Integration Contract */}
-      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+      <section className="glass-surface rounded-xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -550,29 +550,29 @@ val request = Request.Builder()
                 setTimeout(() => setCopiedKotlin(false), 1800);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
           >
             {copiedKotlin ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
             {copiedKotlin ? 'Copied' : 'Copy Kotlin Snippet'}
           </button>
         </div>
-        <pre className="p-4 bg-slate-900 text-slate-100 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
+        <pre className="p-4 glass-dark-strong text-slate-100 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
           {kotlinSnippet}
         </pre>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600 pt-1">
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+          <div className="p-3 glass-subtle rounded-lg">
             <p className="font-semibold text-slate-900">Pairing &amp; Queue Sync</p>
             <p className="mt-1">
               Both <code className="font-mono text-slate-800">/</code> and <code className="font-mono text-slate-800">/mobile</code> poll <code className="font-mono text-slate-800">GET /api/v1/telebirr/confirm-sms</code> using your project&apos;s pairing code or an authorized Android Device ID.
             </p>
           </div>
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+          <div className="p-3 glass-subtle rounded-lg">
             <p className="font-semibold text-slate-900">Strict ETB Policy</p>
             <p className="mt-1">
               Partial or mismatched transfers return <code className="font-mono text-slate-800">amount_mismatch</code> and withhold receipt issuance when strict matching is enabled in Settings.
             </p>
           </div>
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+          <div className="p-3 glass-subtle rounded-lg">
             <p className="font-semibold text-slate-900">Auto-Issued Receipts</p>
             <p className="mt-1">
               Confirmed matches return <code className="font-mono text-slate-800">receipt.receipt_number</code> and the non-editable disclaimer for customer proof.
@@ -583,8 +583,8 @@ val request = Request.Builder()
 
       {/* SMS Confirmation History + Webhook Log */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200">
+        <section className="glass-surface rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-300/55">
             <h2 className="text-base font-semibold text-slate-900">
               SMS Verification Log
             </h2>
@@ -594,7 +594,7 @@ val request = Request.Builder()
               No SMS confirmations logged yet.
             </p>
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-slate-300/55">
               {smsConfirmations.slice(0, 6).map((item) => (
                 <div key={item.id} className="p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -619,8 +619,8 @@ val request = Request.Builder()
           )}
         </section>
 
-        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200">
+        <section className="glass-surface rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-300/55">
             <h2 className="text-base font-semibold text-slate-900">
               Outbound Webhook Deliveries
             </h2>
@@ -630,7 +630,7 @@ val request = Request.Builder()
               No webhook events dispatched yet.
             </p>
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-slate-300/55">
               {webhookLogs.slice(0, 6).map((log) => (
                 <div key={log.id} className="p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">

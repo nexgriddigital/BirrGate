@@ -82,7 +82,7 @@ export function OverviewView({
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/mobile"
-            className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs sm:text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs sm:text-sm font-medium text-emerald-800 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Smartphone className="w-4 h-4" />
             Mobile App
@@ -91,7 +91,7 @@ export function OverviewView({
             <button
               type="button"
               onClick={onOpenNewProject}
-              className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               New Project
@@ -102,7 +102,7 @@ export function OverviewView({
 
       {/* 4-Column KPI Strip */}
       <section aria-label="Gateway summary metrics">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 glass-surface rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-300/55">
           <div className="p-5">
             <p className="text-xs font-medium text-slate-500">Settled Volume</p>
             <p className="mt-2 text-2xl font-semibold text-slate-900 font-mono tabular-nums">
@@ -164,9 +164,9 @@ export function OverviewView({
       {activeProject ? (
         <section
           aria-label="Active project credentials"
-          className="bg-white border border-slate-200 rounded-xl p-6"
+          className="glass-surface rounded-xl p-6"
         >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-300/55">
             <div>
               <p className="text-xs font-medium text-slate-500">
                 Active Project ·{' '}
@@ -187,7 +187,7 @@ export function OverviewView({
               <button
                 type="button"
                 onClick={() => onNavigateTab('projects')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
               >
                 <KeyRound className="w-3.5 h-3.5" />
                 {activeProject.status === 'pending_approval'
@@ -197,7 +197,7 @@ export function OverviewView({
               <button
                 type="button"
                 onClick={() => onNavigateTab('android')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
               >
                 <Smartphone className="w-3.5 h-3.5" />
                 Android Pairing
@@ -206,7 +206,7 @@ export function OverviewView({
           </div>
 
           {activeProject.status !== 'active' && (
-            <div className="mt-4 p-3 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg">
+            <div className="mt-4 p-3 text-xs text-amber-900 bg-amber-50/75 backdrop-blur-md border border-amber-200/80 rounded-lg">
               {activeProject.status === 'pending_approval'
                 ? 'This project is awaiting Master User (Amanueal_G) approval. Keys and payment links unlock after approval.'
                 : activeProject.status === 'rejected'
@@ -234,7 +234,7 @@ export function OverviewView({
                     type="button"
                     onClick={() => copyText('pub', activeProject.publicKey)}
                     aria-label="Copy public key"
-                    className="p-1.5 text-slate-500 hover:text-slate-900 rounded hover:bg-slate-100 shrink-0"
+                    className="p-1.5 text-slate-500 hover:text-slate-900 rounded hover:bg-white/60 shrink-0"
                   >
                     {copiedId === 'pub' ? (
                       <Check className="w-3.5 h-3.5 text-emerald-700" />
@@ -274,7 +274,7 @@ export function OverviewView({
                     type="button"
                     onClick={() => copyText('andr', activeProject.androidPairingCode)}
                     aria-label="Copy Android pairing code"
-                    className="p-1.5 text-slate-500 hover:text-slate-900 rounded hover:bg-slate-100 shrink-0"
+                    className="p-1.5 text-slate-500 hover:text-slate-900 rounded hover:bg-white/60 shrink-0"
                   >
                     {copiedId === 'andr' ? (
                       <Check className="w-3.5 h-3.5 text-emerald-700" />
@@ -288,7 +288,7 @@ export function OverviewView({
           </div>
         </section>
       ) : (
-        <section className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
+        <section className="glass-surface rounded-xl p-8 text-center space-y-3">
           <h2 className="text-base font-semibold text-slate-900">
             No Telebirr projects configured yet
           </h2>
@@ -307,8 +307,8 @@ export function OverviewView({
       )}
 
       {/* Recent Transactions Table */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+      <section className="glass-surface rounded-xl overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-300/55">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               Recent Telebirr Payments
@@ -337,7 +337,7 @@ export function OverviewView({
               <button
                 type="button"
                 onClick={onOpenNewPayment}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
+                className="px-4 py-2 text-sm font-medium text-slate-700 glass-btn rounded-lg transition-colors"
               >
                 Create Payment Link
               </button>
@@ -346,7 +346,7 @@ export function OverviewView({
         ) : (
           <>
             {/* Mobile Touch Card List */}
-            <div className="md:hidden divide-y divide-slate-200">
+            <div className="md:hidden divide-y divide-slate-300/55">
               {recent.map((tx) => {
                 const checkoutHref = tx.checkoutToken
                   ? `/pay/${tx.txRef}?session=${encodeURIComponent(tx.checkoutToken)}`
@@ -383,7 +383,7 @@ export function OverviewView({
                         <button
                           type="button"
                           onClick={() => onOpenReceipt(tx)}
-                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg"
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-medium text-emerald-800 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-lg"
                         >
                           <Receipt className="w-3.5 h-3.5" />
                           Receipt
@@ -391,7 +391,7 @@ export function OverviewView({
                       )}
                       <Link
                         href={checkoutHref}
-                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg"
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-medium text-slate-700 glass-surface rounded-lg"
                       >
                         Open Checkout
                         <ArrowUpRight className="w-3.5 h-3.5" />
@@ -406,7 +406,7 @@ export function OverviewView({
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                  <tr className="border-b border-slate-300/55 bg-white/45 text-xs font-medium text-slate-500">
                     <th className="py-3 px-6">Transaction Ref</th>
                     <th className="py-3 px-4">Customer</th>
                     <th className="py-3 px-4">Project</th>
@@ -416,9 +416,9 @@ export function OverviewView({
                     <th className="py-3 px-6 text-right">Checkout</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-sm">
+                <tbody className="divide-y divide-slate-300/55 text-sm">
                   {recent.map((tx) => (
-                    <tr key={tx.txRef} className="hover:bg-slate-50/80 transition-colors">
+                    <tr key={tx.txRef} className="hover:bg-white/50 transition-colors">
                       <td className="py-3 px-6">
                         <button
                           type="button"

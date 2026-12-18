@@ -20,6 +20,7 @@ import {
   loadWorkspaceState,
   rejectWorkspaceProject,
   rotateWorkspaceProjectKeys,
+  sanitizeProjectForActor,
   toggleWorkspaceProjectStatus,
   updateProjectAllowedDeviceIds,
   updateWorkspaceProjectWebhook,
@@ -90,7 +91,13 @@ export function POST(req: NextRequest) {
             : undefined,
         });
         await flushWorkspacePersistence();
-        return NextResponse.json(res, { status: 201 });
+        return NextResponse.json(
+          {
+            ...res,
+            project: sanitizeProjectForActor(res.project, publicActor),
+          },
+          { status: 201 }
+        );
       }
 
       case 'approve_project': {
@@ -104,7 +111,10 @@ export function POST(req: NextRequest) {
           typeof body.projectId === 'string' ? body.projectId : '';
         const res = await approveWorkspaceProject(publicActor, projectId);
         await flushWorkspacePersistence();
-        return NextResponse.json(res);
+        return NextResponse.json({
+          ...res,
+          updated: sanitizeProjectForActor(res.updated, publicActor),
+        });
       }
 
       case 'reject_project': {
@@ -120,7 +130,9 @@ export function POST(req: NextRequest) {
           typeof body.reason === 'string' ? body.reason : undefined;
         const updated = rejectWorkspaceProject(publicActor, projectId, reason);
         await flushWorkspacePersistence();
-        return NextResponse.json({ updated });
+        return NextResponse.json({
+          updated: sanitizeProjectForActor(updated, publicActor),
+        });
       }
 
       case 'claim_project_secret': {
@@ -145,7 +157,10 @@ export function POST(req: NextRequest) {
           typeof body.projectId === 'string' ? body.projectId : '';
         const res = await rotateWorkspaceProjectKeys(publicActor, projectId);
         await flushWorkspacePersistence();
-        return NextResponse.json(res);
+        return NextResponse.json({
+          ...res,
+          updated: sanitizeProjectForActor(res.updated, publicActor),
+        });
       }
 
       case 'toggle_project_status': {
@@ -167,7 +182,9 @@ export function POST(req: NextRequest) {
           status
         );
         await flushWorkspacePersistence();
-        return NextResponse.json({ updated });
+        return NextResponse.json({
+          updated: sanitizeProjectForActor(updated, publicActor),
+        });
       }
 
       case 'update_project_webhook': {
@@ -179,7 +196,9 @@ export function POST(req: NextRequest) {
           regenerateSecret: body.regenerateSecret === true,
         });
         await flushWorkspacePersistence();
-        return NextResponse.json({ updated });
+        return NextResponse.json({
+          updated: sanitizeProjectForActor(updated, publicActor),
+        });
       }
 
       case 'update_project_device_ids': {
@@ -194,7 +213,9 @@ export function POST(req: NextRequest) {
           deviceIds
         );
         await flushWorkspacePersistence();
-        return NextResponse.json({ updated });
+        return NextResponse.json({
+          updated: sanitizeProjectForActor(updated, publicActor),
+        });
       }
 
       case 'delete_project': {
@@ -256,7 +277,7 @@ export function POST(req: NextRequest) {
 
       case 'ensure_receipt': {
         const txRef = typeof body.txRef === 'string' ? body.txRef : '';
-        const receipt = ensureWorkspaceReceipt(txRef);
+        const receipt = ensureWorkspaceReceipt(txRef, publicActor);
         await flushWorkspacePersistence();
         return NextResponse.json({ receipt });
       }

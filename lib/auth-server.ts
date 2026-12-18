@@ -54,6 +54,121 @@ declare global {
   var __birrgateAuthSecret: string | undefined;
   var __birrgateAuthHydratedPromise: Promise<void> | undefined;
   var __birrgateAuthHydratedBackend: PersistenceBackend | undefined;
+  var __birrgateLoginRateLimits: Map<string, number[]> | undefined;
+}
+
+const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_FAILURES_PER_ACCOUNT = 10;
+const MAX_LOGIN_FAILURES_PER_IP = 30;
+const MAX_RATE_LIMIT_ENTRIES = 5_000;
+
+function getLoginRateLimitMap(): Map<string, number[]> {
+  if (!globalThis.__birrgateLoginRateLimits) {
+    globalThis.__birrgateLoginRateLimits = new Map<string, number[]>();
+  }
+  return globalThis.__birrgateLoginRateLimits;
+}
+
+function normalizeRateKey(ip: string, username: string): {
+  ipKey: string;
+  accountKey: string;
+} {
+  const cleanIp = (ip || 'unknown').trim().slice(0, 100) || 'unknown';
+  const cleanUser = (username || '').trim().toLowerCase().slice(0, 80);
+  return {
+    ipKey: `ip:${cleanIp}`,
+    accountKey: `acct:${cleanIp}:${cleanUser}`,
+  };
+}
+
+function pruneTimestamps(
+  map: Map<string, number[]>,
+  key: string,
+  now: number
+): number[] {
+  const cutoff = now - LOGIN_RATE_WINDOW_MS;
+  const existing = map.get(key);
+  if (!existing || existing.length === 0) return [];
+  const kept = existing.filter((ts) => ts > cutoff);
+  if (kept.length === 0) {
+    map.delete(key);
+  } else if (kept.length !== existing.length) {
+    map.set(key, kept);
+  }
+  return kept;
+}
+
+function evictOldestRateLimitEntries(map: Map<string, number[]>, now: number): void {
+  if (map.size <= MAX_RATE_LIMIT_ENTRIES) return;
+  const cutoff = now - LOGIN_RATE_WINDOW_MS;
+  for (const [key, timestamps] of map.entries()) {
+    const kept = timestamps.filter((ts) => ts > cutoff);
+    if (kept.length === 0) {
+      map.delete(key);
+    } else if (kept.length !== timestamps.length) {
+      map.set(key, kept);
+    }
+    if (map.size <= MAX_RATE_LIMIT_ENTRIES) return;
+  }
+  while (map.size > MAX_RATE_LIMIT_ENTRIES) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
+export function checkLoginRateLimit(
+  ip: string,
+  username: string
+): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const map = getLoginRateLimitMap();
+  const { ipKey, accountKey } = normalizeRateKey(ip, username);
+  const ipHits = pruneTimestamps(map, ipKey, now);
+  const accountHits = pruneTimestamps(map, accountKey, now);
+
+  let retryUntil = 0;
+  if (accountHits.length >= MAX_LOGIN_FAILURES_PER_ACCOUNT) {
+    retryUntil = Math.max(retryUntil, accountHits[0] + LOGIN_RATE_WINDOW_MS);
+  }
+  if (ipHits.length >= MAX_LOGIN_FAILURES_PER_IP) {
+    retryUntil = Math.max(retryUntil, ipHits[0] + LOGIN_RATE_WINDOW_MS);
+  }
+
+  if (retryUntil > now) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((retryUntil - now) / 1000)),
+    };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+export function recordLoginFailure(ip: string, username: string): void {
+  const now = Date.now();
+  const map = getLoginRateLimitMap();
+  const { ipKey, accountKey } = normalizeRateKey(ip, username);
+  const ipHits = pruneTimestamps(map, ipKey, now);
+  ipHits.push(now);
+  map.set(ipKey, ipHits);
+
+  if (username.trim().length > 0) {
+    const accountHits = pruneTimestamps(map, accountKey, now);
+    accountHits.push(now);
+    map.set(accountKey, accountHits);
+  }
+
+  evictOldestRateLimitEntries(map, now);
+}
+
+export function clearLoginRateLimit(ip: string, username: string): void {
+  const map = getLoginRateLimitMap();
+  const { accountKey } = normalizeRateKey(ip, username);
+  map.delete(accountKey);
+}
+
+export function resetLoginRateLimitsForTests(): void {
+  globalThis.__birrgateLoginRateLimits = new Map<string, number[]>();
 }
 
 function getAuthStorePath(): string {
@@ -706,6 +821,19 @@ export function changeOwnPassword(
 
 export function getGatewaySettings(): GatewayOrganizationSettings {
   return loadAuthState().settings;
+}
+
+export function getGatewaySettingsForActor(
+  actor: Pick<AuthUser, 'id' | 'username' | 'role' | 'status'>
+): GatewayOrganizationSettings {
+  const settings = loadAuthState().settings;
+  if (isMasterUser(actor)) {
+    return { ...settings };
+  }
+  return {
+    ...settings,
+    defaultWebhookSecret: undefined,
+  };
 }
 
 export function updateGatewaySettingsByMaster(

@@ -151,9 +151,9 @@ function GatewaySettingsSection({
   return (
     <section
       aria-label="Gateway configuration"
-      className="bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+      className="glass-surface rounded-xl p-6 space-y-5"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-300/55">
         <div className="flex items-center gap-2.5">
           <Sliders className="w-4 h-4 text-emerald-700" />
           <div>
@@ -187,7 +187,7 @@ function GatewaySettingsSection({
               disabled={!isMaster}
               value={orgName}
               onChange={(e) => setOrgName(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg disabled:bg-slate-50 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full px-3.5 py-2 text-sm glass-input rounded-lg disabled:bg-white/45 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
@@ -205,7 +205,7 @@ function GatewaySettingsSection({
               placeholder="https://merchant.example/payment-complete"
               value={defaultReturnUrl}
               onChange={(e) => setDefaultReturnUrl(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg disabled:bg-slate-50 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full px-3.5 py-2 text-sm glass-input rounded-lg disabled:bg-white/45 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
@@ -223,7 +223,7 @@ function GatewaySettingsSection({
               placeholder="https://api.merchant.example/webhooks/birrgate"
               value={defaultWebhookUrl}
               onChange={(e) => setDefaultWebhookUrl(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg disabled:bg-slate-50 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full px-3.5 py-2 text-sm glass-input rounded-lg disabled:bg-white/45 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
         </div>
@@ -231,7 +231,7 @@ function GatewaySettingsSection({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
           <label
             className={`flex items-start gap-3 p-3.5 border border-slate-200 rounded-lg transition-colors ${
-              isMaster ? 'cursor-pointer hover:bg-slate-50/70' : 'cursor-default bg-slate-50/50'
+              isMaster ? 'cursor-pointer hover:bg-white/50' : 'cursor-default bg-white/35'
             }`}
           >
             <input
@@ -253,7 +253,7 @@ function GatewaySettingsSection({
 
           <label
             className={`flex items-start gap-3 p-3.5 border border-slate-200 rounded-lg transition-colors ${
-              isMaster ? 'cursor-pointer hover:bg-slate-50/70' : 'cursor-default bg-slate-50/50'
+              isMaster ? 'cursor-pointer hover:bg-white/50' : 'cursor-default bg-white/35'
             }`}
           >
             <input
@@ -275,7 +275,7 @@ function GatewaySettingsSection({
         </div>
 
         {/* Settings -> Webhooks & Integration Env Credentials */}
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+        <div className="p-4 glass-subtle rounded-xl space-y-3">
           <div className="flex items-center gap-2">
             <Webhook className="w-4 h-4 text-emerald-700" />
             <div>
@@ -291,7 +291,7 @@ function GatewaySettingsSection({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-1.5">
+            <div className="glass-surface rounded-lg p-3 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold font-mono text-slate-700">
                   BG_API_BASE
@@ -322,7 +322,7 @@ function GatewaySettingsSection({
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-1.5">
+            <div className="glass-surface rounded-lg p-3 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold font-mono text-slate-700">
                   BG_WEBHOOK_SECRET
@@ -366,7 +366,10 @@ function GatewaySettingsSection({
                 </div>
               </div>
               <code className="block text-xs font-mono text-slate-900 break-all">
-                {settings?.defaultWebhookSecret || 'Generated automatically on save'}
+                {settings?.defaultWebhookSecret ||
+                  (isMaster
+                    ? 'Generated automatically on save'
+                    : 'Restricted to Master Administrator')}
               </code>
               <p className="text-[11px] text-slate-500">
                 Per-project secrets &amp; <code className="font-mono">BG_SECRET_KEY</code> are in Projects &amp; Keys.
@@ -375,7 +378,7 @@ function GatewaySettingsSection({
           </div>
         </div>
 
-        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-950 space-y-1">
+        <div className="p-3.5 bg-amber-50/75 backdrop-blur-md border border-amber-200/80 rounded-lg text-[11px] text-amber-950 space-y-1">
           <p className="font-semibold uppercase tracking-wider text-amber-900">
             Locked Receipt Disclaimer (Non-Editable)
           </p>
@@ -387,8 +390,8 @@ function GatewaySettingsSection({
             role="status"
             className={`p-3 text-xs font-medium rounded-lg border ${
               settingsFeedback.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
+                ? 'bg-emerald-50/75 backdrop-blur-md border-emerald-200/80 text-emerald-900'
+                : 'bg-rose-50/75 backdrop-blur-md border-rose-200/80 text-rose-800'
             }`}
           >
             {settingsFeedback.message}
@@ -704,9 +707,9 @@ export function SettingsView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <section
           aria-label="Account profile"
-          className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+          className="lg:col-span-5 glass-surface rounded-xl p-6 space-y-5"
         >
-          <div className="flex items-center gap-2.5 pb-4 border-b border-slate-200">
+          <div className="flex items-center gap-2.5 pb-4 border-b border-slate-300/55">
             <Building2 className="w-4 h-4 text-emerald-700" />
             <h2 className="text-base font-semibold text-slate-900">
               Signed-In Profile
@@ -742,7 +745,7 @@ export function SettingsView({
             </div>
           </dl>
 
-          <div className="pt-4 border-t border-slate-200 text-xs text-slate-500 leading-relaxed">
+          <div className="pt-4 border-t border-slate-300/55 text-xs text-slate-500 leading-relaxed">
             {isMaster
               ? 'You are signed in as the Master User. You have exclusive authority to create, suspend, or remove other user accounts and configure organization defaults.'
               : 'You are signed in with an operator/admin account provisioned by the Master User (Amanueal_G).'}
@@ -751,9 +754,9 @@ export function SettingsView({
 
         <section
           aria-label="Change password"
-          className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+          className="lg:col-span-7 glass-surface rounded-xl p-6 space-y-5"
         >
-          <div className="flex items-center gap-2.5 pb-4 border-b border-slate-200">
+          <div className="flex items-center gap-2.5 pb-4 border-b border-slate-300/55">
             <KeyRound className="w-4 h-4 text-emerald-700" />
             <h2 className="text-base font-semibold text-slate-900">
               Update Password
@@ -775,7 +778,7 @@ export function SettingsView({
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full px-3.5 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
 
@@ -795,7 +798,7 @@ export function SettingsView({
                   minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
               <div>
@@ -813,7 +816,7 @@ export function SettingsView({
                   minLength={8}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
             </div>
@@ -823,8 +826,8 @@ export function SettingsView({
                 role="status"
                 className={`p-3 text-xs font-medium rounded-lg border ${
                   pwFeedback.type === 'success'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                    ? 'bg-emerald-50/75 backdrop-blur-md border-emerald-200/80 text-emerald-900'
+                    : 'bg-rose-50/75 backdrop-blur-md border-rose-200/80 text-rose-800'
                 }`}
               >
                 {pwFeedback.message}
@@ -858,9 +861,9 @@ export function SettingsView({
       {/* Section 3: Master-Only User Creation & Access Directory */}
       <section
         aria-label="User provisioning and directory"
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-6"
+        className="glass-surface rounded-xl p-6 space-y-6"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-300/55">
           <div className="flex items-center gap-2.5">
             <Shield className="w-4 h-4 text-emerald-700" />
             <div>
@@ -875,7 +878,7 @@ export function SettingsView({
         </div>
 
         {!isMaster ? (
-          <div className="p-5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 leading-relaxed">
+          <div className="p-5 glass-subtle rounded-lg text-xs text-slate-600 leading-relaxed">
             User creation and account management are restricted exclusively to the Master User (
             <span className="font-mono font-semibold text-slate-800">Amanueal_G</span>). Contact your Master Administrator to request new operator accounts or role updates.
           </div>
@@ -884,7 +887,7 @@ export function SettingsView({
             {/* Create New User Form */}
             <form
               onSubmit={handleCreateUser}
-              className="p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-4"
+              className="p-5 glass-subtle rounded-xl space-y-4"
             >
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
                 <UserPlus className="w-4 h-4 text-emerald-700" />
@@ -906,7 +909,7 @@ export function SettingsView({
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="e.g. Dawit Bekele"
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full px-3 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
 
@@ -924,7 +927,7 @@ export function SettingsView({
                     value={newUsername}
                     onChange={(e) => setNewUsername(e.target.value)}
                     placeholder="e.g. dawit_b"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full px-3 py-2 text-sm font-mono glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
 
@@ -941,7 +944,7 @@ export function SettingsView({
                     required
                     value={newOrg}
                     onChange={(e) => setNewOrg(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full px-3 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
 
@@ -958,7 +961,7 @@ export function SettingsView({
                     onChange={(e) =>
                       setNewRole(e.target.value === 'admin' ? 'admin' : 'operator')
                     }
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full px-3 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   >
                     <option value="operator">Operator (Payments & Verifier)</option>
                     <option value="admin">Administrator (Projects & Keys)</option>
@@ -981,7 +984,7 @@ export function SettingsView({
                       value={newUserPassword}
                       onChange={(e) => setNewUserPassword(e.target.value)}
                       placeholder="Set initial password"
-                      className="w-full pl-3 pr-10 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      className="w-full pl-3 pr-10 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                     />
                     <button
                       type="button"
@@ -1006,8 +1009,8 @@ export function SettingsView({
                   role="status"
                   className={`p-3 text-xs font-medium rounded-lg border ${
                     userFeedback.type === 'success'
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                      ? 'bg-emerald-50/75 backdrop-blur-md border-emerald-200/80 text-emerald-900'
+                      : 'bg-rose-50/75 backdrop-blur-md border-rose-200/80 text-rose-800'
                   }`}
                 >
                   {userFeedback.message}
@@ -1034,7 +1037,7 @@ export function SettingsView({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                      <tr className="border-b border-slate-300/55 bg-white/45 text-xs font-medium text-slate-500">
                         <th className="py-3 px-4">Name</th>
                         <th className="py-3 px-4">Username</th>
                         <th className="py-3 px-4">Organization</th>
@@ -1043,11 +1046,11 @@ export function SettingsView({
                         <th className="py-3 px-4 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 text-sm">
+                    <tbody className="divide-y divide-slate-300/55 text-sm">
                       {users.map((u) => {
                         const isRowMaster = u.role === 'master';
                         return (
-                          <tr key={u.id} className="hover:bg-slate-50/70">
+                          <tr key={u.id} className="hover:bg-white/50">
                             <td className="py-3 px-4 font-medium text-slate-900 whitespace-nowrap">
                               {u.name}
                             </td>
@@ -1082,7 +1085,7 @@ export function SettingsView({
                                     type="button"
                                     disabled={busyUserId === u.id}
                                     onClick={() => void handleToggleUserStatus(u)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-100 rounded-md"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 glass-btn rounded-md"
                                   >
                                     {u.status === 'active' ? (
                                       <>
@@ -1134,7 +1137,7 @@ export function SettingsView({
       {/* Section 3b: Mobile Companion & PWA */}
       <section
         aria-label="Mobile companion app and installation"
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+        className="glass-surface rounded-xl p-6 space-y-4"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-2.5">
@@ -1152,7 +1155,7 @@ export function SettingsView({
             <PWAInstallButton />
             <Link
               href="/mobile"
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-emerald-800 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
             >
               <span>Open Mobile Companion</span>
               <ExternalLink className="w-4 h-4 shrink-0" />
@@ -1164,9 +1167,9 @@ export function SettingsView({
       {/* Section 4: Reset & Recovery */}
       <section
         aria-label="Reset options"
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+        className="glass-surface rounded-xl p-6 space-y-5"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-300/55">
           <div className="flex items-center gap-2.5">
             <RotateCcw className="w-4 h-4 text-rose-700" />
             <div>
@@ -1186,7 +1189,7 @@ export function SettingsView({
         </div>
 
         {!isMaster ? (
-          <div className="p-5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 leading-relaxed">
+          <div className="p-5 glass-subtle rounded-lg text-xs text-slate-600 leading-relaxed">
             System and workspace reset options are restricted exclusively to the Master User (
             <span className="font-mono font-semibold text-slate-800">Amanueal_G</span>).
           </div>
@@ -1197,15 +1200,15 @@ export function SettingsView({
                 role="status"
                 className={`p-3 text-xs font-medium rounded-lg border ${
                   resetFeedback.type === 'success'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                    ? 'bg-emerald-50/75 backdrop-blur-md border-emerald-200/80 text-emerald-900'
+                    : 'bg-rose-50/75 backdrop-blur-md border-rose-200/80 text-rose-800'
                 }`}
               >
                 {resetFeedback.message}
               </div>
             )}
 
-            <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl">
+            <div className="divide-y divide-slate-300/55 border border-slate-200 rounded-xl">
               {/* 1. Reset Gateway Settings */}
               <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
@@ -1223,7 +1226,7 @@ export function SettingsView({
                         type="button"
                         disabled={resetBusyScope !== null}
                         onClick={() => setConfirmResetScope(null)}
-                        className="px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                        className="px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
                       >
                         Cancel
                       </button>
@@ -1243,7 +1246,7 @@ export function SettingsView({
                       type="button"
                       disabled={resetBusyScope !== null}
                       onClick={() => setConfirmResetScope('gateway_settings')}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       Reset Settings
@@ -1269,7 +1272,7 @@ export function SettingsView({
                         type="button"
                         disabled={resetBusyScope !== null}
                         onClick={() => setConfirmResetScope(null)}
-                        className="px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                        className="px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
                       >
                         Cancel
                       </button>
@@ -1316,7 +1319,7 @@ export function SettingsView({
                         type="button"
                         disabled={resetBusyScope !== null}
                         onClick={() => setConfirmResetScope(null)}
-                        className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                        className="px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
                       >
                         Cancel
                       </button>

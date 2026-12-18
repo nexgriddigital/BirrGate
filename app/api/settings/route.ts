@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   ensureAuthStoreReady,
   flushAuthPersistence,
-  getGatewaySettings,
+  getGatewaySettingsForActor,
   isMasterUser,
   requireAuthenticatedRequest,
   updateGatewaySettingsByMaster,
@@ -18,7 +18,7 @@ export function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
 
-  return NextResponse.json({ settings: getGatewaySettings() });
+  return NextResponse.json({ settings: getGatewaySettingsForActor(actor) });
   });
 }
 

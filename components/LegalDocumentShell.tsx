@@ -31,15 +31,15 @@ export function LegalDocumentShell({
   children,
 }: LegalDocumentShellProps) {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-transparent text-slate-900 flex flex-col">
       {/* Sticky single-row top bar (56px, 3 zones) */}
-      <header className="no-print sticky top-0 z-30 h-14 bg-white border-b border-slate-200">
+      <header className="no-print sticky top-0 z-30 h-14 glass-bar">
         <div className="max-w-[1200px] h-full mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
           <Link
             href="/"
             className="inline-flex items-center gap-2.5 text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-md"
           >
-            <span className="w-7 h-7 rounded-lg overflow-hidden border border-slate-200 bg-white p-0.5 shrink-0">
+            <span className="w-7 h-7 rounded-lg overflow-hidden border border-white/80 bg-white/95 p-0.5 shrink-0">
               <Image
                 src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
                 alt=""
@@ -78,8 +78,8 @@ export function LegalDocumentShell({
 
           <div className="shrink-0">
             <Link
-              href="/"
-              className="min-h-[38px] inline-flex items-center justify-center px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1"
+              href="/console"
+              className="min-h-[38px] inline-flex items-center justify-center px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1"
             >
               Back to Console
             </Link>
@@ -90,7 +90,7 @@ export function LegalDocumentShell({
       {/* Mobile horizontal document switcher */}
       <nav
         aria-label="Legal documents"
-        className="no-print lg:hidden bg-white border-b border-slate-200 overflow-x-auto"
+        className="no-print lg:hidden glass-subbar overflow-x-auto"
       >
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 flex items-center gap-1 py-2">
           <Link
@@ -98,8 +98,8 @@ export function LegalDocumentShell({
             aria-current={activeSlug === 'overview' ? 'page' : undefined}
             className={`min-h-[36px] inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               activeSlug === 'overview'
-                ? 'bg-emerald-50 text-emerald-900'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-emerald-50/80 text-emerald-900 border border-emerald-200/70'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
             Overview
@@ -113,8 +113,8 @@ export function LegalDocumentShell({
                 aria-current={isActive ? 'page' : undefined}
                 className={`min-h-[36px] inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'bg-emerald-50 text-emerald-900'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-emerald-50/80 text-emerald-900 border border-emerald-200/70'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
                 {doc.shortTitle}
@@ -138,8 +138,8 @@ export function LegalDocumentShell({
                 aria-current={activeSlug === 'overview' ? 'page' : undefined}
                 className={`block px-3 py-2 text-sm rounded-lg transition-colors ${
                   activeSlug === 'overview'
-                    ? 'bg-white text-emerald-900 font-semibold border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'glass-surface text-emerald-900 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/55'
                 }`}
               >
                 Overview
@@ -153,8 +153,8 @@ export function LegalDocumentShell({
                     aria-current={isActive ? 'page' : undefined}
                     className={`block px-3 py-2 text-sm rounded-lg transition-colors leading-snug ${
                       isActive
-                        ? 'bg-white text-emerald-900 font-semibold border border-slate-200'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                        ? 'glass-surface text-emerald-900 font-semibold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/55'
                     }`}
                   >
                     {doc.title}
@@ -166,7 +166,7 @@ export function LegalDocumentShell({
             {sections && sections.length > 0 && (
               <nav
                 aria-label="On this page"
-                className="pt-6 border-t border-slate-200 space-y-1"
+                className="pt-6 border-t border-slate-300/60 space-y-1"
               >
                 <p className="px-3 text-xs font-semibold text-slate-500 mb-2">
                   On this page
@@ -188,14 +188,14 @@ export function LegalDocumentShell({
           <main className="min-w-0 flex-1 space-y-6">
             <div
               role="note"
-              className="no-print bg-amber-50/80 border border-amber-200 rounded-xl p-4 sm:p-5 text-xs sm:text-[13px] text-amber-950 leading-relaxed"
+              className="no-print bg-amber-50/75 backdrop-blur-md border border-amber-200/80 rounded-xl p-4 sm:p-5 text-xs sm:text-[13px] text-amber-950 leading-relaxed"
             >
               {LEGAL_TEMPLATE_NOTICE}
             </div>
 
             <article
               id="birrgate-printable-legal"
-              className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10"
+              className="glass-surface-strong rounded-2xl p-6 sm:p-10"
             >
               {children}
             </article>
@@ -204,7 +204,7 @@ export function LegalDocumentShell({
       </div>
 
       {/* Quiet bottom footer */}
-      <footer className="no-print border-t border-slate-200 bg-white">
+      <footer className="no-print glass-bar-bottom">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <p>
             {LEGAL_OPERATOR.brand} · {LEGAL_OPERATOR.organization} · {LEGAL_OPERATOR.city}, Ethiopia

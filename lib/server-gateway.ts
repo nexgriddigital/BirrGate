@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import {
   DatabaseUnavailableError,
@@ -106,6 +108,51 @@ export function isValidTxRefParam(txRef: string): boolean {
   return /^[a-zA-Z0-9_\-]{16,128}$/.test(txRef);
 }
 
+function isPrivateOrReservedIpv4(ip: string): boolean {
+  const parts = ip.split('.').map((p) => Number(p));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a === 169 && b === 254) return true; // link-local / cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // private
+  if (a === 192 && b === 0) return true; // IETF protocol assignments / TEST-NET-1
+  if (a === 192 && b === 168) return true; // private
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
+  if (a >= 224) return true; // multicast & reserved
+  return false;
+}
+
+function isPrivateOrReservedIpv6(ip: string): boolean {
+  const normalized = ip.toLowerCase().split('%')[0];
+  if (normalized === '::' || normalized === '::1') return true;
+  if (normalized.startsWith('::ffff:')) {
+    const mapped = normalized.slice('::ffff:'.length);
+    if (net.isIPv4(mapped)) {
+      return isPrivateOrReservedIpv4(mapped);
+    }
+    return true;
+  }
+  const firstHextet = normalized.split(':')[0] || '0';
+  const value = Number.parseInt(firstHextet, 16);
+  if (!Number.isFinite(value)) return true;
+  if ((value & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
+  if ((value & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+  if ((value & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+  if (normalized.startsWith('64:ff9b:')) return true; // NAT64 well-known prefix
+  if (normalized.startsWith('100:')) return true; // discard prefix
+  return false;
+}
+
+export function isSafePublicIpAddress(ip: string): boolean {
+  const kind = net.isIP(ip);
+  if (kind === 4) return !isPrivateOrReservedIpv4(ip);
+  if (kind === 6) return !isPrivateOrReservedIpv6(ip);
+  return false;
+}
+
 export function isSafePublicHttpUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -120,29 +167,63 @@ export function isSafePublicHttpUrl(rawUrl: string): boolean {
       !host ||
       host === 'localhost' ||
       host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
       host === 'metadata' ||
-      host === 'metadata.google.internal' ||
-      host === '0.0.0.0' ||
-      host.startsWith('127.') ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      host.startsWith('169.254.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
-      host === '::1' ||
-      host === '::' ||
-      (host.includes(':') &&
-        (host.startsWith('fe80:') ||
-          host.startsWith('fc') ||
-          host.startsWith('fd') ||
-          host.startsWith('::ffff:')))
+      host === 'metadata.google.internal'
     ) {
+      return false;
+    }
+    if (net.isIP(host) !== 0) {
+      return isSafePublicIpAddress(host);
+    }
+    // Reject single-label non-FQDN hostnames (e.g. internal cluster service names)
+    if (!host.includes('.')) {
       return false;
     }
     return true;
   } catch {
     return false;
   }
+}
+
+export async function isSafePublicHttpUrlResolved(rawUrl: string): Promise<boolean> {
+  if (!isSafePublicHttpUrl(rawUrl)) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    const rawHost = parsed.hostname.toLowerCase();
+    const host =
+      rawHost.startsWith('[') && rawHost.endsWith(']')
+        ? rawHost.slice(1, -1)
+        : rawHost;
+    if (net.isIP(host) !== 0) {
+      return isSafePublicIpAddress(host);
+    }
+    const records = await Promise.race([
+      dns.lookup(host, { all: true, verbatim: true }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('DNS lookup timeout')), 2500)
+      ),
+    ]);
+    if (!Array.isArray(records) || records.length === 0) return false;
+    return records.every((record) => isSafePublicIpAddress(record.address));
+  } catch {
+    return false;
+  }
+}
+
+const VALID_HOST_HEADER_PATTERN =
+  /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9a-fA-F:]+\])(?::(\d{1,5}))?$/;
+
+function isValidHttpHostHeader(hostWithPort: string): boolean {
+  if (!hostWithPort || hostWithPort.length > 255) return false;
+  const match = VALID_HOST_HEADER_PATTERN.exec(hostWithPort);
+  if (!match) return false;
+  if (match[1]) {
+    const port = Number(match[1]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
+  }
+  return true;
 }
 
 function isLocalHostname(hostWithPort: string): boolean {
@@ -168,13 +249,13 @@ export function getPublicRequestOrigin(
 ): string {
   const forwardedHost = headers.get('x-forwarded-host')?.split(',')[0]?.trim();
   const forwardedProto = headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
-  if (forwardedHost && !isLocalHostname(forwardedHost)) {
+  if (forwardedHost && isValidHttpHostHeader(forwardedHost) && !isLocalHostname(forwardedHost)) {
     const proto = forwardedProto === 'http' ? 'http' : 'https';
     return `${proto}://${forwardedHost}`;
   }
 
   const hostHeader = headers.get('host')?.split(',')[0]?.trim();
-  if (hostHeader && !isLocalHostname(hostHeader)) {
+  if (hostHeader && isValidHttpHostHeader(hostHeader) && !isLocalHostname(hostHeader)) {
     const proto = forwardedProto === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }

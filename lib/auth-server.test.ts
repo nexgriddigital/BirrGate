@@ -9,12 +9,18 @@ import {
   MASTER_USERNAME,
   authenticateWithCredentials,
   changeOwnPassword,
+  checkLoginRateLimit,
+  clearLoginRateLimit,
   createUserByMaster,
   deleteUserByMaster,
+  getGatewaySettings,
+  getGatewaySettingsForActor,
   isMasterUser,
   listAllUsersForMaster,
+  recordLoginFailure,
   resetAuthStoreCacheForTests,
   resetGatewaySettingsByMaster,
+  resetLoginRateLimitsForTests,
   resetNonMasterUsersByMaster,
   revokeUserTokens,
   toPublicUser,
@@ -30,6 +36,7 @@ import {
   createWorkspacePayment,
   createWorkspaceProject,
   deleteWorkspaceProject,
+  ensureWorkspaceReceipt,
   findWorkspaceProjectByPairingCode,
   findWorkspaceProjectBySecretKey,
   findWorkspaceProjectsByDeviceId,
@@ -43,16 +50,17 @@ import {
   resetWorkspaceStoreCacheForTests,
   rotateWorkspaceProjectKeys,
   sanitizeAllowedDeviceIds,
+  sanitizeProjectForActor,
   syncPublicCheckoutSubmission,
   toggleWorkspaceProjectStatus,
   updateProjectAllowedDeviceIds,
   updateWorkspaceProjectWebhook,
 } from './workspace-server';
-import { getGatewaySettings } from './auth-server';
 import {
   getMemoryStore,
   getPublicRequestOrigin,
   isSafePublicHttpUrl,
+  isSafePublicIpAddress,
 } from './server-gateway';
 import {
   classifyMongoConnectionError,
@@ -1268,6 +1276,158 @@ test('allowedDeviceIds enforce RBAC, persist across restart, match across bound 
       false
     );
   } finally {
+    if (prevMasterPw === undefined) delete process.env.MASTER_ADMIN_PASSWORD;
+    else process.env.MASTER_ADMIN_PASSWORD = prevMasterPw;
+    resetWorkspaceState();
+    resetWorkspaceStoreCacheForTests();
+    fs.rmSync(dir, { recursive: true, force: true });
+    delete process.env.BIRRGATE_DATA_DIR;
+    resetAuthStoreCacheForTests();
+  }
+});
+
+test('security hardening: URL/IP validation, Host header validation, DB code 13297, scoping, and login rate limiting', async () => {
+  const dir = setupIsolatedDataDir();
+  const prevAppUrl = process.env.APP_URL;
+  const prevMasterPw = process.env.MASTER_ADMIN_PASSWORD;
+  process.env.MASTER_ADMIN_PASSWORD = 'SecurityHardeningTest!99';
+  process.env.APP_URL = 'https://birrgate.nexgrid.lol';
+  try {
+    resetAuthStoreCacheForTests();
+    resetWorkspaceStoreCacheForTests();
+    resetWorkspaceState();
+    resetLoginRateLimitsForTests();
+
+    // MongoDB code 13297 (DatabaseDifferCase) friendly error classification
+    assert.match(
+      classifyMongoOperationError(
+        'initialization',
+        Object.assign(new Error('db already exists with different case'), {
+          code: 13297,
+          codeName: 'DatabaseDifferCase',
+        })
+      ),
+      /case|13297|MONGODB_DB_NAME/i
+    );
+
+    // Expanded public URL & IP checks
+    assert.equal(isSafePublicHttpUrl('http://printer.local/hook'), false);
+    assert.equal(isSafePublicHttpUrl('http://api.internal/hook'), false);
+    assert.equal(isSafePublicHttpUrl('http://redis/hook'), false);
+    assert.equal(isSafePublicHttpUrl('http://0.0.0.0/hook'), false);
+    assert.equal(isSafePublicHttpUrl('http://0.1.2.3/hook'), false);
+    assert.equal(isSafePublicHttpUrl('http://192.0.2.1/hook'), false);
+    assert.equal(isSafePublicHttpUrl('http://198.18.0.1/hook'), false);
+    assert.equal(isSafePublicHttpUrl('http://224.0.0.1/hook'), false);
+    assert.equal(isSafePublicIpAddress('8.8.8.8'), true);
+    assert.equal(isSafePublicIpAddress('127.0.0.1'), false);
+    assert.equal(isSafePublicIpAddress('::ffff:127.0.0.1'), false);
+    assert.equal(isSafePublicIpAddress('fe80::1'), false);
+    assert.equal(isSafePublicIpAddress('fc00::1'), false);
+    assert.equal(isSafePublicIpAddress('not-an-ip'), false);
+
+    // Host header injection rejection
+    for (const badHost of [
+      'evil.com/phish',
+      'evil.com@birrgate.nexgrid.lol',
+      'evil.com:99999',
+      'evil.com space',
+    ]) {
+      const injected = new Headers({
+        host: 'localhost:3000',
+        'x-forwarded-host': badHost,
+        'x-forwarded-proto': 'https',
+      });
+      assert.equal(
+        getPublicRequestOrigin(injected, 'http://localhost:3000'),
+        'https://birrgate.nexgrid.lol'
+      );
+    }
+
+    // Actor-scoped gateway settings & project sanitization
+    const masterLogin = authenticateWithCredentials(
+      MASTER_USERNAME,
+      'SecurityHardeningTest!99'
+    );
+    assert.equal(masterLogin.ok, true);
+    if (!masterLogin.ok) return;
+    const masterRecord = verifySessionToken(masterLogin.token)!;
+    const masterUser = toPublicUser(masterRecord);
+
+    const op1 = createUserByMaster(masterRecord, {
+      name: 'Scope Op One',
+      username: 'scope_op_1',
+      password: 'OperatorPass!11',
+      role: 'operator',
+    });
+    const op2 = createUserByMaster(masterRecord, {
+      name: 'Scope Op Two',
+      username: 'scope_op_2',
+      password: 'OperatorPass!22',
+      role: 'operator',
+    });
+    assert.equal(op1.ok && op2.ok, true);
+    if (!op1.ok || !op2.ok) return;
+
+    assert.ok(getGatewaySettingsForActor(masterUser).defaultWebhookSecret);
+    assert.equal(getGatewaySettingsForActor(op1.user).defaultWebhookSecret, undefined);
+
+    const pendingDraft = await createWorkspaceProject(op1.user, {
+      name: 'Pending Store',
+      environment: 'live',
+      telebirrNumber: '0911555666',
+      telebirrAccountName: 'Pending PLC',
+      allowedDeviceIds: ['bg-dev-scope-001'],
+    });
+    const pendingForOwner = sanitizeProjectForActor(pendingDraft.project, op1.user);
+    assert.equal(pendingForOwner.secretKeyHash, '');
+    assert.equal(pendingForOwner.webhookSecret, undefined);
+    assert.equal(pendingForOwner.androidPairingCode, '');
+    assert.deepEqual(pendingForOwner.allowedDeviceIds, ['bg-dev-scope-001']);
+
+    const pendingForMaster = sanitizeProjectForActor(pendingDraft.project, masterUser);
+    assert.equal(pendingForMaster.secretKeyHash, '');
+    assert.ok(pendingForMaster.webhookSecret);
+    assert.ok(pendingForMaster.androidPairingCode);
+
+    await approveWorkspaceProject(masterUser, pendingDraft.project.id);
+    const snapOp1 = getWorkspaceSnapshotForUser(op1.user);
+    const snapOp2 = getWorkspaceSnapshotForUser(op2.user);
+    const activeForOp1 = snapOp1.projects.find((p) => p.id === pendingDraft.project.id)!;
+    const activeForOp2 = snapOp2.projects.find((p) => p.id === pendingDraft.project.id)!;
+    assert.equal(activeForOp1.secretKeyHash, '');
+    assert.ok(activeForOp1.webhookSecret);
+    assert.deepEqual(activeForOp1.allowedDeviceIds, ['bg-dev-scope-001']);
+    assert.equal(activeForOp2.secretKeyHash, '');
+    assert.equal(activeForOp2.webhookSecret, undefined);
+    assert.equal(activeForOp2.allowedDeviceIds, undefined);
+
+    // Receipt ownership check rejects unrelated operator
+    const tx = createWorkspacePayment(op1.user, {
+      projectId: pendingDraft.project.id,
+      amount: 100,
+      customerName: 'Test Buyer',
+    });
+    assert.throws(
+      () => ensureWorkspaceReceipt(tx.txRef, op2.user),
+      /FORBIDDEN:/
+    );
+
+    // Sliding-window login rate limiter
+    const ip = '198.51.100.42';
+    for (let i = 0; i < 10; i++) {
+      assert.equal(checkLoginRateLimit(ip, 'scope_op_1').allowed, true);
+      recordLoginFailure(ip, 'scope_op_1');
+    }
+    const blocked = checkLoginRateLimit(ip, 'scope_op_1');
+    assert.equal(blocked.allowed, false);
+    assert.ok(blocked.retryAfterSec >= 1);
+    clearLoginRateLimit(ip, 'scope_op_1');
+    assert.equal(checkLoginRateLimit(ip, 'scope_op_1').allowed, true);
+  } finally {
+    resetLoginRateLimitsForTests();
+    if (prevAppUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = prevAppUrl;
     if (prevMasterPw === undefined) delete process.env.MASTER_ADMIN_PASSWORD;
     else process.env.MASTER_ADMIN_PASSWORD = prevMasterPw;
     resetWorkspaceState();

@@ -111,7 +111,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
       {/* Environment Variables Card */}
       <section
         aria-label="Integration environment variables"
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+        className="glass-surface rounded-xl p-6 space-y-4"
       >
         <div className="flex items-center gap-2">
           <KeyRound className="w-4 h-4 text-emerald-700" />
@@ -126,7 +126,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+          <div className="p-4 glass-subtle rounded-lg space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono font-semibold text-slate-900">
                 BG_API_BASE
@@ -157,7 +157,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
             </p>
           </div>
 
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+          <div className="p-4 glass-subtle rounded-lg space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono font-semibold text-slate-900">
                 BIRR_GATE_INIT_PATH
@@ -190,7 +190,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
             </p>
           </div>
 
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+          <div className="p-4 glass-subtle rounded-lg space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono font-semibold text-slate-900">
                 BIRR_GATE_VERIFY_PATH
@@ -223,7 +223,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
             </p>
           </div>
 
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+          <div className="p-4 glass-subtle rounded-lg space-y-2">
             <span className="block font-mono font-semibold text-slate-900">
               BG_SECRET_KEY
             </span>
@@ -237,7 +237,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
             </p>
           </div>
 
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+          <div className="p-4 glass-subtle rounded-lg space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono font-semibold text-slate-900">
                 BG_WEBHOOK_SECRET
@@ -277,11 +277,11 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
       </section>
 
       {/* Endpoint Summary Table */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200">
+      <section className="glass-surface rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-300/55">
           <h2 className="text-base font-semibold text-slate-900">REST Endpoints</h2>
         </div>
-        <div className="divide-y divide-slate-200 text-sm">
+        <div className="divide-y divide-slate-300/55 text-sm">
           <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
@@ -333,7 +333,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <form
           onSubmit={runLiveTest}
-          className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+          className="lg:col-span-6 glass-surface rounded-xl p-6 space-y-4"
         >
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -355,7 +355,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
               onChange={(e) => setSecretKey(e.target.value)}
               placeholder="BG-SECK_TEST-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
               required
-              className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full px-3 py-2 text-xs font-mono glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
@@ -373,7 +373,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="500.00"
                 required
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
             <div>
@@ -387,7 +387,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Abebe Kebede"
                 required
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full px-3 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
           </div>
@@ -402,7 +402,7 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="customer@domain.et"
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full px-3 py-2 text-sm glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
 
@@ -431,14 +431,14 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
                   </Link>
                 )}
               </div>
-              <pre className="p-3.5 bg-slate-900 text-slate-100 rounded-lg text-xs font-mono overflow-x-auto">
+              <pre className="p-3.5 glass-dark-strong text-slate-100 rounded-lg text-xs font-mono overflow-x-auto">
                 {JSON.stringify(apiResponse.body, null, 2)}
               </pre>
             </div>
           )}
         </form>
 
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 space-y-4 flex flex-col justify-between">
+        <div className="lg:col-span-6 glass-surface rounded-xl p-6 space-y-4 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -452,19 +452,19 @@ export function ApiDocsView({ activeProject }: ApiDocsViewProps) {
               <button
                 type="button"
                 onClick={() => copyField('curl', curlExample)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
               >
                 {copiedId === 'curl' ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedId === 'curl' ? 'Copied' : 'Copy cURL'}
               </button>
             </div>
 
-            <pre className="p-4 bg-slate-900 text-slate-100 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
+            <pre className="p-4 glass-dark-strong text-slate-100 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
               {curlExample}
             </pre>
           </div>
 
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1.5">
+          <div className="p-4 glass-subtle rounded-lg text-xs text-slate-600 space-y-1.5">
             <p className="font-semibold text-slate-900">Telebirr Verification Flow</p>
             <p>
               1. Your backend calls <code className="font-mono">POST /api/v1/transaction/initialize</code> and redirects the customer to <code className="font-mono">checkout_url</code>.

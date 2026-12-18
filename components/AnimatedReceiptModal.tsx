@@ -125,7 +125,7 @@ function AnimatedReceiptDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center glass-overlay p-3 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="animated-receipt-title"
@@ -135,7 +135,7 @@ function AnimatedReceiptDialog({
     >
       <div className="w-full max-w-md my-auto flex flex-col items-center">
         {/* Top Printer Slot Bar (Hidden on Print) */}
-        <div className="no-print w-full bg-slate-900 text-slate-100 rounded-t-2xl px-4 py-3 flex items-center justify-between border border-slate-800 shadow-md">
+        <div className="no-print w-full glass-dark-strong border-b-0 text-slate-100 rounded-t-2xl px-4 py-3 flex items-center justify-between shadow-md">
           <div className="flex items-center gap-2.5">
             <span
               className={`w-2 h-2 rounded-full ${
@@ -179,7 +179,7 @@ function AnimatedReceiptDialog({
             animate={{ opacity: 1, y: 0, scaleY: 1 }}
             transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
             style={{ transformOrigin: 'top center' }}
-            className="bg-white border-x border-b border-slate-200 rounded-b-2xl shadow-xl p-5 sm:p-6 space-y-5"
+            className="bg-white/92 backdrop-blur-xl border-x border-b border-white/85 rounded-b-2xl shadow-xl p-5 sm:p-6 space-y-5"
           >
             {/* Brand + Receipt Number Header */}
             <motion.div
@@ -188,7 +188,7 @@ function AnimatedReceiptDialog({
               transition={{ delay: 0.2, duration: 0.35 }}
               className="flex flex-col items-center text-center gap-2"
             >
-              <div className="w-11 h-11 rounded-full border border-slate-200 bg-white p-1.5 shadow-xs">
+              <div className="w-11 h-11 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-xs">
                 <Image
                   src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"
                   alt="BirrGate"
@@ -219,7 +219,7 @@ function AnimatedReceiptDialog({
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: 0.38, duration: 0.35 }}
-              className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center space-y-1.5"
+              className="glass-subtle rounded-xl p-4 text-center space-y-1.5"
             >
               <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 tracking-wide">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
@@ -318,7 +318,7 @@ function AnimatedReceiptDialog({
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.78, duration: 0.35 }}
               data-testid="receipt-legal-disclaimer"
-              className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-1 text-left select-none"
+              className="bg-amber-50/85 border border-amber-200/85 rounded-lg p-3 space-y-1 text-left select-none"
             >
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">
                 <Lock className="w-3 h-3 text-amber-700 shrink-0" />
@@ -352,7 +352,7 @@ function AnimatedReceiptDialog({
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl shadow-xs transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-900 glass-btn rounded-xl shadow-xs transition-colors"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print Again</span>
@@ -361,7 +361,7 @@ function AnimatedReceiptDialog({
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl shadow-xs transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-900 glass-btn rounded-xl shadow-xs transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download Receipt</span>
@@ -370,7 +370,7 @@ function AnimatedReceiptDialog({
             <button
               type="button"
               onClick={() => void handleShare()}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl shadow-xs transition-colors"
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-900 glass-btn rounded-xl shadow-xs transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>{shareFeedback || 'Share'}</span>
@@ -380,7 +380,7 @@ function AnimatedReceiptDialog({
           <button
             type="button"
             onClick={onClose}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl shadow-sm transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald rounded-xl shadow-sm transition-colors"
           >
             <Check className="w-4 h-4" />
             <span>Done</span>

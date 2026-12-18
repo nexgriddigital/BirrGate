@@ -246,6 +246,13 @@ export function classifyMongoOperationError(
     return 'Invalid write concern (w=...) in MONGODB_URI. Use "w=majority" with no trailing quotes or extra characters.';
   }
   if (
+    code === 13297 ||
+    codeName === 'DatabaseDifferCase' ||
+    /already exists with different case/i.test(detail)
+  ) {
+    return 'A MongoDB database already exists with different capitalization (for example, "birrgate" vs "BirrGate"). Match the exact capitalization in MONGODB_DB_NAME and MONGODB_URI to the database shown in MongoDB Atlas.';
+  }
+  if (
     code === 73 ||
     codeName === 'InvalidNamespace' ||
     /invalid namespace|invalid database name/i.test(detail)
@@ -663,7 +670,9 @@ function getPool(): Pool | null {
       connectionTimeoutMillis: 10_000,
     };
     if (shouldUseSsl(connectionString)) {
-      config.ssl = { rejectUnauthorized: false };
+      config.ssl = {
+        rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
+      };
     }
     globalThis.__birrgatePgPool = new Pool(config);
   }
