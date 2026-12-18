@@ -25,7 +25,11 @@ import {
   updateWorkspaceProjectWebhook,
 } from '@/lib/workspace-server';
 
-export async function GET(req: NextRequest) {
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+import { isDatabaseUnavailableError } from '@/lib/db-persistence';
+
+export function GET(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await Promise.all([
     ensureAuthStoreReady(),
     ensureWorkspaceStoreReady(),
@@ -38,10 +42,13 @@ export async function GET(req: NextRequest) {
 
   const publicActor = toPublicUser(actor);
   const snapshot = getWorkspaceSnapshotForUser(publicActor);
+  await flushWorkspacePersistence();
   return NextResponse.json(snapshot);
+  });
 }
 
-export async function POST(req: NextRequest) {
+export function POST(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await Promise.all([
     ensureAuthStoreReady(),
     ensureWorkspaceStoreReady(),
@@ -261,6 +268,9 @@ export async function POST(req: NextRequest) {
         );
     }
   } catch (err) {
+    if (isDatabaseUnavailableError(err)) {
+      return NextResponse.json({ error: err.message }, { status: 503 });
+    }
     const message = err instanceof Error ? err.message : 'Workspace operation failed.';
     const isForbidden = message.startsWith('FORBIDDEN:');
     return NextResponse.json(
@@ -268,4 +278,5 @@ export async function POST(req: NextRequest) {
       { status: isForbidden ? 403 : 400 }
     );
   }
+  });
 }

@@ -8,10 +8,13 @@ import {
   updateUserByMaster,
 } from '@/lib/auth-server';
 
-export async function PATCH(
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+
+export function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  return withDatabaseGuard(async () => {
   await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
@@ -52,12 +55,14 @@ export async function PATCH(
 
   await flushAuthPersistence();
   return NextResponse.json({ user: res.user });
+  });
 }
 
-export async function DELETE(
+export function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  return withDatabaseGuard(async () => {
   await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
@@ -78,4 +83,5 @@ export async function DELETE(
 
   await flushAuthPersistence();
   return NextResponse.json({ ok: true });
+  });
 }

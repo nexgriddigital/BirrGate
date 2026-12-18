@@ -672,9 +672,6 @@ function AuthenticatedMobileApp() {
           </div>
         )}
 
-        {loadingWorkspace ? (
-          <BrandLoadingScreen compact />
-        ) : (
           <motion.div
             key={activeTab}
             initial={{ opacity: 0, y: 4 }}
@@ -1254,7 +1251,6 @@ function AuthenticatedMobileApp() {
               </section>
             )}
           </motion.div>
-        )}
       </main>
 
       {/* Mobile Bottom Tab Bar (56px + safe area) */}

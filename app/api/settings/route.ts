@@ -8,7 +8,10 @@ import {
   updateGatewaySettingsByMaster,
 } from '@/lib/auth-server';
 
-export async function GET(req: NextRequest) {
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+
+export function GET(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
@@ -16,9 +19,11 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json({ settings: getGatewaySettings() });
+  });
 }
 
-export async function PATCH(req: NextRequest) {
+export function PATCH(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
@@ -68,4 +73,5 @@ export async function PATCH(req: NextRequest) {
 
   await flushAuthPersistence();
   return NextResponse.json({ settings: res.settings });
+  });
 }

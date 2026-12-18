@@ -15,10 +15,13 @@ import {
   syncPublicCheckoutSubmission,
 } from '@/lib/workspace-server';
 
-export async function GET(
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+
+export function GET(
   req: NextRequest,
   context: { params: Promise<{ txRef: string }> }
 ) {
+  return withDatabaseGuard(async () => {
   await Promise.all([
     ensureWorkspaceStoreReady(),
     ensureGatewaySecretsReady(),
@@ -87,12 +90,14 @@ export async function GET(
   }
 
   return NextResponse.json({ found: true, session });
+  });
 }
 
-export async function POST(
+export function POST(
   req: NextRequest,
   context: { params: Promise<{ txRef: string }> }
 ) {
+  return withDatabaseGuard(async () => {
   await Promise.all([
     ensureAuthStoreReady(),
     ensureWorkspaceStoreReady(),
@@ -195,5 +200,6 @@ export async function POST(
   return NextResponse.json({
     session: latestSession,
     autoVerified: reconcile.matched,
+  });
   });
 }

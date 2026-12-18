@@ -8,7 +8,10 @@ import {
   requireAuthenticatedRequest,
 } from '@/lib/auth-server';
 
-export async function GET(req: NextRequest) {
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+
+export function GET(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
@@ -22,9 +25,11 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json({ users: listAllUsersForMaster(actor) });
+  });
 }
 
-export async function POST(req: NextRequest) {
+export function POST(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await ensureAuthStoreReady();
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
@@ -65,4 +70,5 @@ export async function POST(req: NextRequest) {
 
   await flushAuthPersistence();
   return NextResponse.json({ user: res.user }, { status: 201 });
+  });
 }

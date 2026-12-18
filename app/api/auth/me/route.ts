@@ -6,7 +6,10 @@ import {
   toPublicUser,
 } from '@/lib/auth-server';
 
-export async function GET(req: NextRequest) {
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+
+export function GET(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await ensureAuthStoreReady();
   const user = requireAuthenticatedRequest(req);
   if (!user) {
@@ -16,5 +19,6 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     user: toPublicUser(user),
     settings: getGatewaySettings(),
+  });
   });
 }

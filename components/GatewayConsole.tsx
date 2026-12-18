@@ -33,8 +33,8 @@ import type {
 } from '@/lib/types';
 
 const tabLoading = () => (
-  <div className="py-10">
-    <BrandLoadingScreen compact />
+  <div className="bg-white border border-slate-200 rounded-xl p-12 flex items-center justify-center">
+    <div className="w-6 h-6 rounded-full border-2 border-slate-200 border-t-emerald-700 animate-spin" />
   </div>
 );
 
@@ -660,6 +660,14 @@ function AuthenticatedConsole() {
 
   const orgDisplayName = settings?.organizationName || user.organization;
 
+  if (loadingWorkspace) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <BrandLoadingScreen />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Top Navigation Bar */}
@@ -969,9 +977,6 @@ function AuthenticatedConsole() {
           </div>
         )}
 
-        {loadingWorkspace ? (
-          <BrandLoadingScreen />
-        ) : (
           <div key={activeTab}>
             {activeTab === 'overview' && (
               <OverviewView
@@ -1056,7 +1061,6 @@ function AuthenticatedConsole() {
               <SettingsView onWorkspaceReset={handleWorkspaceReset} />
             )}
           </div>
-        )}
       </main>
 
       <LegalFooter className="hidden md:block" />

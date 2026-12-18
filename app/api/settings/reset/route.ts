@@ -7,6 +7,7 @@ import {
   resetGatewaySettingsByMaster,
   resetNonMasterUsersByMaster,
 } from '@/lib/auth-server';
+import { withDatabaseGuard } from '@/lib/api-db-guard';
 import {
   ensureWorkspaceStoreReady,
   flushWorkspacePersistence,
@@ -26,7 +27,8 @@ function parseResetScope(value: unknown): ResetScope | null {
   return null;
 }
 
-export async function POST(req: NextRequest) {
+export function POST(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await Promise.all([ensureAuthStoreReady(), ensureWorkspaceStoreReady()]);
   const actor = requireAuthenticatedRequest(req);
   if (!actor) {
@@ -106,5 +108,6 @@ export async function POST(req: NextRequest) {
     settings: settingsRes.settings,
     users: usersRes.users,
     removedUsersCount: usersRes.removedCount,
+  });
   });
 }

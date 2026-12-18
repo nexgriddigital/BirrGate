@@ -16,6 +16,8 @@ import {
   persistIncomingSmsQueue,
 } from '@/lib/workspace-server';
 
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+
 const PAIRING_CODE_PATTERN = /^BG-ANDR-[A-Z0-9]{8,32}$/;
 
 function projectStatusErrorMessage(status: string): string {
@@ -28,7 +30,8 @@ function projectStatusErrorMessage(status: string): string {
   return 'Project is paused and cannot process SMS confirmations.';
 }
 
-export async function GET(req: NextRequest) {
+export function GET(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await Promise.all([
     ensureAuthStoreReady(),
     ensureWorkspaceStoreReady(),
@@ -94,9 +97,11 @@ export async function GET(req: NextRequest) {
     (b.receivedAt || '').localeCompare(a.receivedAt || '')
   );
   return NextResponse.json({ receipts });
+  }, 'v1');
 }
 
-export async function POST(req: NextRequest) {
+export function POST(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await Promise.all([
     ensureAuthStoreReady(),
     ensureWorkspaceStoreReady(),
@@ -295,4 +300,5 @@ export async function POST(req: NextRequest) {
         }
       : null,
   });
+  }, 'v1');
 }

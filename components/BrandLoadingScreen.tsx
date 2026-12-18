@@ -3,9 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 
-export const BRAND_LOADING_MIN_MS = 7_000;
+export const BRAND_LOADING_MIN_MS = 2_000;
 
-const BRAND_NAME = 'BirrGate Payment Gateway';
+const BRAND_NAME = 'BirrGate Pay';
 
 interface BrandLoadingScreenProps {
   text?: string;
@@ -34,7 +34,7 @@ export function BrandLoadingScreen({
   return (
     <div
       role="status"
-      aria-label="Loading BirrGate Payment Gateway"
+      aria-label="Loading BirrGate Pay"
       className={
         compact
           ? 'bg-white border border-slate-200 rounded-xl p-8 flex flex-col items-center justify-center text-center gap-4'

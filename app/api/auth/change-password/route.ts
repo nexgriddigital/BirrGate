@@ -6,7 +6,10 @@ import {
   requireAuthenticatedRequest,
 } from '@/lib/auth-server';
 
-export async function POST(req: NextRequest) {
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+
+export function POST(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await ensureAuthStoreReady();
   const user = requireAuthenticatedRequest(req);
   if (!user) {
@@ -31,4 +34,5 @@ export async function POST(req: NextRequest) {
 
   await flushAuthPersistence();
   return NextResponse.json({ ok: true, token: res.token });
+  });
 }

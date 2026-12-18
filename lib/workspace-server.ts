@@ -20,11 +20,17 @@ import {
   type IncomingAndroidSms,
 } from './server-gateway';
 import {
+  DatabaseUnavailableError,
   enqueueKvWrite,
   flushKvKey,
+  getPersistenceBackend,
   isDatabasePersistenceEnabled,
+  isDatabaseUnavailableError,
+  isStrictExternalDatabase,
   readKvJson,
+  sanitizeDbError,
   seedKvJsonIfAbsent,
+  type PersistenceBackend,
 } from './db-persistence';
 import { getGatewaySettings, MASTER_USERNAME } from './auth-server';
 import {
@@ -61,6 +67,7 @@ const INCOMING_SMS_KV_KEY = 'incoming_sms';
 declare global {
   var __birrgateWorkspaceStore: WorkspaceState | undefined;
   var __birrgateWorkspaceHydratedPromise: Promise<void> | undefined;
+  var __birrgateWorkspaceHydratedBackend: PersistenceBackend | undefined;
 }
 
 function getWorkspacePath(): string {
@@ -96,9 +103,23 @@ function persistWorkspaceToFile(state: WorkspaceState): void {
   }
 }
 
+function canWriteWorkspaceToDb(): boolean {
+  if (!isDatabasePersistenceEnabled()) return false;
+  if (
+    isStrictExternalDatabase() &&
+    globalThis.__birrgateWorkspaceHydratedBackend !== getPersistenceBackend()
+  ) {
+    console.warn(
+      '[BirrGate DB] Skipped workspace write because the configured database has not been hydrated yet.'
+    );
+    return false;
+  }
+  return true;
+}
+
 function persistWorkspace(state: WorkspaceState): void {
   persistWorkspaceToFile(state);
-  if (isDatabasePersistenceEnabled()) {
+  if (canWriteWorkspaceToDb()) {
     void enqueueKvWrite(WORKSPACE_STATE_KV_KEY, state);
   }
 }
@@ -119,7 +140,7 @@ export function persistIncomingSmsQueue(): void {
   } catch {
     // ignore file write errors
   }
-  if (isDatabasePersistenceEnabled()) {
+  if (canWriteWorkspaceToDb()) {
     void enqueueKvWrite(INCOMING_SMS_KV_KEY, serialized);
   }
 }
@@ -308,12 +329,21 @@ export async function ensureWorkspaceStoreReady(): Promise<void> {
         INCOMING_SMS_KV_KEY
       );
       hydrateIncomingSmsFromObject(incomingObj);
+      globalThis.__birrgateWorkspaceHydratedBackend = getPersistenceBackend();
     })().catch((err) => {
       globalThis.__birrgateWorkspaceHydratedPromise = undefined;
       console.error(
         '[BirrGate DB] Failed hydrating workspace store:',
-        err instanceof Error ? err.message : err
+        sanitizeDbError(err)
       );
+      if (isStrictExternalDatabase()) {
+        throw isDatabaseUnavailableError(err)
+          ? err
+          : new DatabaseUnavailableError(
+              getPersistenceBackend(),
+              'Database connection is unavailable. Please check your database settings and retry.'
+            );
+      }
     });
   }
 
@@ -330,6 +360,7 @@ export async function flushWorkspacePersistence(): Promise<void> {
 export function resetWorkspaceStoreCacheForTests(): void {
   globalThis.__birrgateWorkspaceStore = undefined;
   globalThis.__birrgateWorkspaceHydratedPromise = undefined;
+  globalThis.__birrgateWorkspaceHydratedBackend = undefined;
 }
 
 function buildSignedWebhookBody(

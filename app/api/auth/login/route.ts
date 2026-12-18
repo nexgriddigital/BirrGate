@@ -5,7 +5,10 @@ import {
   getGatewaySettings,
 } from '@/lib/auth-server';
 
-export async function POST(req: NextRequest) {
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+
+export function POST(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await ensureAuthStoreReady();
   let body: Record<string, unknown>;
   try {
@@ -26,5 +29,6 @@ export async function POST(req: NextRequest) {
     user: result.user,
     token: result.token,
     settings: getGatewaySettings(),
+  });
   });
 }

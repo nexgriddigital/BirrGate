@@ -19,9 +19,11 @@ import {
   registerApiInitializedTransaction,
 } from '@/lib/workspace-server';
 import { ensureAuthStoreReady, getGatewaySettings } from '@/lib/auth-server';
+import { withDatabaseGuard } from '@/lib/api-db-guard';
 import type { CheckoutSessionRecord, TransactionRecord } from '@/lib/types';
 
-export async function POST(req: NextRequest) {
+export function POST(req: NextRequest) {
+  return withDatabaseGuard(async () => {
   await Promise.all([
     ensureAuthStoreReady(),
     ensureWorkspaceStoreReady(),
@@ -235,4 +237,5 @@ export async function POST(req: NextRequest) {
     },
     { status: 201 }
   );
+  }, 'v1');
 }

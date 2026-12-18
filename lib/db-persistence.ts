@@ -1,22 +1,106 @@
 import { Pool, type PoolConfig } from 'pg';
+import type { Collection, Db, MongoClient } from 'mongodb';
 import firebaseConfig from '../firebase-applet-config.json';
 
 type FirestoreInstance = import('firebase-admin/firestore').Firestore;
-type PersistenceBackend = 'none' | 'postgres' | 'firestore';
+export type PersistenceBackend = 'none' | 'mongodb' | 'postgres' | 'firestore';
+
+interface MongoKvDocument {
+  _id: string;
+  key: string;
+  value: unknown;
+  updatedAt: Date;
+}
 
 const KV_COLLECTION = 'birrgate_kv';
+const DEFAULT_MONGODB_DB_NAME = 'birrgate';
 const VALID_KV_KEY_PATTERN = /^[a-zA-Z0-9_\-]{1,128}$/;
+const INVALID_MONGO_DB_NAME_PATTERN = /[/\\.\s"$*<>:|?]/;
 const MAX_FIRESTORE_VALUE_BYTES = 950_000;
+const MAX_MONGODB_VALUE_BYTES = 15_000_000;
 const PERMISSION_COOLDOWN_MS = 15_000;
+
+export class DatabaseUnavailableError extends Error {
+  readonly code = 'DATABASE_UNAVAILABLE';
+  readonly backend: PersistenceBackend;
+
+  constructor(backend: PersistenceBackend, message: string) {
+    super(message);
+    this.name = 'DatabaseUnavailableError';
+    this.backend = backend;
+  }
+}
+
+export function isDatabaseUnavailableError(err: unknown): err is DatabaseUnavailableError {
+  return (
+    err instanceof DatabaseUnavailableError ||
+    (Boolean(err) &&
+      typeof err === 'object' &&
+      (err as { code?: unknown }).code === 'DATABASE_UNAVAILABLE')
+  );
+}
 
 declare global {
   var __birrgatePgPool: Pool | undefined;
   var __birrgatePgSchemaPromise: Promise<void> | undefined;
+  var __birrgateMongoClient: MongoClient | undefined;
+  var __birrgateMongoDb: Db | undefined;
+  var __birrgateMongoUri: string | undefined;
+  var __birrgateMongoDbName: string | undefined;
+  var __birrgateMongoInitPromise: Promise<Db> | undefined;
   var __birrgateFirestoreDb: FirestoreInstance | undefined;
   var __birrgateFirestoreInitPromise: Promise<FirestoreInstance | null> | undefined;
   var __birrgateFirestoreBlockedUntil: number | undefined;
   var __birrgateFirestoreLastWarnAt: number | undefined;
   var __birrgateKvWriteQueues: Map<string, Promise<void>> | undefined;
+  var __birrgateKvWriteErrors: Map<string, Error> | undefined;
+}
+
+export function sanitizeDbError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? 'Unknown error');
+  return raw.replace(
+    /([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^:@/\s]+):([^@/\s]+)@/g,
+    '$1$2:***@'
+  );
+}
+
+function getConfiguredMongoUri(): string {
+  const mongoUri = (process.env.MONGODB_URI || '').trim();
+  if (mongoUri.length > 0) return mongoUri;
+  const databaseUrl = (process.env.DATABASE_URL || '').trim();
+  if (/^mongodb(\+srv)?:\/\//i.test(databaseUrl)) {
+    return databaseUrl;
+  }
+  return '';
+}
+
+export function isValidMongoUri(uri: string): boolean {
+  const trimmed = uri.trim();
+  return /^mongodb(\+srv)?:\/\/.+/i.test(trimmed) && !/\s/.test(trimmed);
+}
+
+export function resolveMongoDbName(uri: string, explicitDbName?: string): string {
+  const explicit = (explicitDbName ?? process.env.MONGODB_DB_NAME ?? '').trim();
+  if (explicit) {
+    if (explicit.length > 63 || INVALID_MONGO_DB_NAME_PATTERN.test(explicit)) {
+      throw new DatabaseUnavailableError(
+        'mongodb',
+        'Invalid MONGODB_DB_NAME. Use 1-63 letters, numbers, hyphens, or underscores.'
+      );
+    }
+    return explicit;
+  }
+  try {
+    const parsed = new URL(uri.trim());
+    const rawSegment = parsed.pathname.replace(/^\/+/, '').split('/')[0] || '';
+    const decoded = decodeURIComponent(rawSegment).trim();
+    if (decoded && decoded.length <= 63 && !INVALID_MONGO_DB_NAME_PATTERN.test(decoded)) {
+      return decoded;
+    }
+  } catch {
+    // Fall back to default database name when URI does not contain a parseable path
+  }
+  return DEFAULT_MONGODB_DB_NAME;
 }
 
 function getFirebaseProjectConfig(): {
@@ -42,14 +126,21 @@ function getFirebaseProjectConfig(): {
 }
 
 export function isValidKvKey(key: string): boolean {
-  return VALID_KV_KEY_PATTERN.test(key);
+  return typeof key === 'string' && VALID_KV_KEY_PATTERN.test(key);
 }
 
 export function getPersistenceBackend(): PersistenceBackend {
   if (process.env.BIRRGATE_DATA_DIR) {
     return 'none';
   }
-  if ((process.env.DATABASE_URL || '').trim().length > 0) {
+  if ((process.env.MONGODB_URI || '').trim().length > 0) {
+    return 'mongodb';
+  }
+  const databaseUrl = (process.env.DATABASE_URL || '').trim();
+  if (databaseUrl.length > 0) {
+    if (/^mongodb(\+srv)?:\/\//i.test(databaseUrl)) {
+      return 'mongodb';
+    }
     return 'postgres';
   }
   if (process.env.BIRRGATE_DISABLE_FIRESTORE === 'true') {
@@ -65,9 +156,203 @@ export function isDatabasePersistenceEnabled(): boolean {
   return getPersistenceBackend() !== 'none';
 }
 
+export function isStrictExternalDatabase(): boolean {
+  const backend = getPersistenceBackend();
+  return backend === 'mongodb' || backend === 'postgres';
+}
+
 function assertValidKvKey(key: string): void {
   if (!isValidKvKey(key)) {
     throw new Error('Invalid persistence key format.');
+  }
+}
+
+function parseSerializedKvValue<T>(raw: unknown): T | null {
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+  if (raw !== undefined && raw !== null) {
+    return raw as T;
+  }
+  return null;
+}
+
+function isMongoDuplicateKeyError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  return code === 11000;
+}
+
+async function getMongoDb(): Promise<Db> {
+  if (getPersistenceBackend() !== 'mongodb') {
+    throw new DatabaseUnavailableError('none', 'MongoDB persistence is not configured.');
+  }
+  const uri = getConfiguredMongoUri();
+  if (!isValidMongoUri(uri)) {
+    throw new DatabaseUnavailableError(
+      'mongodb',
+      'Invalid MONGODB_URI format. Expected a mongodb:// or mongodb+srv:// connection string with no spaces or quotes.'
+    );
+  }
+  if (uri.includes('<db_password>') || uri.includes('<password>')) {
+    throw new DatabaseUnavailableError(
+      'mongodb',
+      'MONGODB_URI still contains a placeholder password. Replace <db_password> with your actual database user password.'
+    );
+  }
+
+  const dbName = resolveMongoDbName(uri);
+
+  if (
+    globalThis.__birrgateMongoDb &&
+    globalThis.__birrgateMongoUri === uri &&
+    globalThis.__birrgateMongoDbName === dbName
+  ) {
+    return globalThis.__birrgateMongoDb;
+  }
+
+  if (
+    globalThis.__birrgateMongoClient &&
+    (globalThis.__birrgateMongoUri !== uri || globalThis.__birrgateMongoDbName !== dbName)
+  ) {
+    const previous = globalThis.__birrgateMongoClient;
+    globalThis.__birrgateMongoClient = undefined;
+    globalThis.__birrgateMongoDb = undefined;
+    globalThis.__birrgateMongoInitPromise = undefined;
+    void previous.close().catch(() => undefined);
+  }
+
+  if (!globalThis.__birrgateMongoInitPromise) {
+    globalThis.__birrgateMongoInitPromise = (async () => {
+      const { MongoClient } = await import('mongodb');
+      const client = new MongoClient(uri, {
+        maxPoolSize: 10,
+        minPoolSize: 0,
+        serverSelectionTimeoutMS: 10_000,
+        connectTimeoutMS: 10_000,
+        socketTimeoutMS: 30_000,
+        retryWrites: true,
+      });
+      try {
+        await client.connect();
+        const db = client.db(dbName);
+        await db.command({ ping: 1 });
+        globalThis.__birrgateMongoClient = client;
+        globalThis.__birrgateMongoDb = db;
+        globalThis.__birrgateMongoUri = uri;
+        globalThis.__birrgateMongoDbName = dbName;
+        console.info(
+          `[BirrGate DB] Connected to MongoDB (database: "${dbName}", collection: "${KV_COLLECTION}").`
+        );
+        return db;
+      } catch (err) {
+        await client.close().catch(() => undefined);
+        globalThis.__birrgateMongoClient = undefined;
+        globalThis.__birrgateMongoDb = undefined;
+        globalThis.__birrgateMongoInitPromise = undefined;
+        const detail = sanitizeDbError(err);
+        console.error(
+          `[BirrGate DB] MongoDB connection failed (${detail}). Check MONGODB_URI credentials and MongoDB Atlas Network Access (allow 0.0.0.0/0 for Render).`
+        );
+        throw new DatabaseUnavailableError(
+          'mongodb',
+          'Database connection is unavailable. Check MONGODB_URI and MongoDB Atlas Network Access settings.'
+        );
+      }
+    })();
+  }
+
+  return globalThis.__birrgateMongoInitPromise;
+}
+
+async function getMongoCollection(): Promise<Collection<MongoKvDocument>> {
+  const db = await getMongoDb();
+  return db.collection<MongoKvDocument>(KV_COLLECTION);
+}
+
+async function readMongoKv<T>(key: string): Promise<T | null> {
+  const collection = await getMongoCollection();
+  try {
+    const doc = await collection.findOne({ _id: key });
+    if (!doc) return null;
+    return parseSerializedKvValue<T>(doc.value);
+  } catch (err) {
+    if (isDatabaseUnavailableError(err)) throw err;
+    console.error(`[BirrGate DB] MongoDB read failed for "${key}":`, sanitizeDbError(err));
+    throw new DatabaseUnavailableError(
+      'mongodb',
+      'Database read failed. Please retry in a moment.'
+    );
+  }
+}
+
+async function seedMongoKvIfAbsent<T>(key: string, initialValue: T): Promise<T> {
+  const collection = await getMongoCollection();
+  const serialized = JSON.stringify(initialValue);
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_MONGODB_VALUE_BYTES) {
+    throw new Error(`Persistence payload for "${key}" exceeds MongoDB size limit.`);
+  }
+  try {
+    await collection.insertOne({
+      _id: key,
+      key,
+      value: serialized,
+      updatedAt: new Date(),
+    });
+    return initialValue;
+  } catch (err) {
+    if (isMongoDuplicateKeyError(err)) {
+      const existing = await readMongoKv<T>(key);
+      return existing ?? initialValue;
+    }
+    if (isDatabaseUnavailableError(err)) throw err;
+    console.error(`[BirrGate DB] MongoDB seed failed for "${key}":`, sanitizeDbError(err));
+    throw new DatabaseUnavailableError(
+      'mongodb',
+      'Database initialization failed. Check MongoDB user write permissions.'
+    );
+  }
+}
+
+async function writeMongoKv<T>(key: string, value: T): Promise<void> {
+  const collection = await getMongoCollection();
+  const serialized = JSON.stringify(value);
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_MONGODB_VALUE_BYTES) {
+    throw new Error(`Persistence payload for "${key}" exceeds MongoDB size limit.`);
+  }
+  try {
+    await collection.replaceOne(
+      { _id: key },
+      {
+        key,
+        value: serialized,
+        updatedAt: new Date(),
+      },
+      { upsert: true }
+    );
+  } catch (err) {
+    if (isDatabaseUnavailableError(err)) throw err;
+    console.error(`[BirrGate DB] MongoDB write failed for "${key}":`, sanitizeDbError(err));
+    throw new DatabaseUnavailableError(
+      'mongodb',
+      'Database write failed. Please verify MongoDB connectivity and retry.'
+    );
+  }
+}
+
+export async function closeMongoClientForTests(): Promise<void> {
+  const client = globalThis.__birrgateMongoClient;
+  globalThis.__birrgateMongoClient = undefined;
+  globalThis.__birrgateMongoDb = undefined;
+  globalThis.__birrgateMongoUri = undefined;
+  globalThis.__birrgateMongoDbName = undefined;
+  globalThis.__birrgateMongoInitPromise = undefined;
+  if (client) {
+    await client.close().catch(() => undefined);
   }
 }
 
@@ -99,9 +384,8 @@ function markFirestoreBlocked(err: unknown): void {
     now - globalThis.__birrgateFirestoreLastWarnAt >= PERMISSION_COOLDOWN_MS
   ) {
     globalThis.__birrgateFirestoreLastWarnAt = now;
-    const detail = err instanceof Error ? err.message : String(err);
     console.warn(
-      `[BirrGate DB] Firestore access unavailable (${detail}). Ensure the server service account has roles/datastore.user on the Firebase project. Using local file fallback temporarily.`
+      `[BirrGate DB] Firestore access unavailable (${sanitizeDbError(err)}). Ensure the server service account has roles/datastore.user on the Firebase project, or configure MONGODB_URI for external hosting. Using local file fallback temporarily.`
     );
   }
 }
@@ -151,18 +435,7 @@ async function getFirestoreDb(): Promise<FirestoreInstance | null> {
 
 function parseFirestoreKvDoc<T>(data: Record<string, unknown> | undefined): T | null {
   if (!data) return null;
-  const raw = data.value;
-  if (typeof raw === 'string') {
-    try {
-      return JSON.parse(raw) as T;
-    } catch {
-      return null;
-    }
-  }
-  if (raw !== undefined && raw !== null) {
-    return raw as T;
-  }
-  return null;
+  return parseSerializedKvValue<T>(data.value);
 }
 
 async function readFirestoreKv<T>(key: string): Promise<T | null> {
@@ -287,7 +560,11 @@ async function ensureSchema(): Promise<Pool | null> {
       .then(() => undefined)
       .catch((err) => {
         globalThis.__birrgatePgSchemaPromise = undefined;
-        throw err;
+        console.error('[BirrGate DB] PostgreSQL init failed:', sanitizeDbError(err));
+        throw new DatabaseUnavailableError(
+          'postgres',
+          'Database connection is unavailable. Check DATABASE_URL settings.'
+        );
       });
   }
   await globalThis.__birrgatePgSchemaPromise;
@@ -301,21 +578,37 @@ function getWriteQueues(): Map<string, Promise<void>> {
   return globalThis.__birrgateKvWriteQueues;
 }
 
+function getWriteErrors(): Map<string, Error> {
+  if (!globalThis.__birrgateKvWriteErrors) {
+    globalThis.__birrgateKvWriteErrors = new Map<string, Error>();
+  }
+  return globalThis.__birrgateKvWriteErrors;
+}
+
 export async function readKvJson<T>(key: string): Promise<T | null> {
   assertValidKvKey(key);
   const backend = getPersistenceBackend();
+  if (backend === 'mongodb') {
+    return readMongoKv<T>(key);
+  }
   if (backend === 'firestore') {
     return readFirestoreKv<T>(key);
   }
   if (backend === 'postgres') {
     const pool = await ensureSchema();
     if (!pool) return null;
-    const res = await pool.query<{ value: T }>(
-      'SELECT value FROM birrgate_kv WHERE key = $1 LIMIT 1',
-      [key]
-    );
-    if (res.rows.length === 0) return null;
-    return res.rows[0].value ?? null;
+    try {
+      const res = await pool.query<{ value: T }>(
+        'SELECT value FROM birrgate_kv WHERE key = $1 LIMIT 1',
+        [key]
+      );
+      if (res.rows.length === 0) return null;
+      return res.rows[0].value ?? null;
+    } catch (err) {
+      if (isDatabaseUnavailableError(err)) throw err;
+      console.error(`[BirrGate DB] PostgreSQL read failed for "${key}":`, sanitizeDbError(err));
+      throw new DatabaseUnavailableError('postgres', 'Database read failed.');
+    }
   }
   return null;
 }
@@ -323,20 +616,29 @@ export async function readKvJson<T>(key: string): Promise<T | null> {
 export async function seedKvJsonIfAbsent<T>(key: string, initialValue: T): Promise<T> {
   assertValidKvKey(key);
   const backend = getPersistenceBackend();
+  if (backend === 'mongodb') {
+    return seedMongoKvIfAbsent<T>(key, initialValue);
+  }
   if (backend === 'firestore') {
     return seedFirestoreKvIfAbsent<T>(key, initialValue);
   }
   if (backend === 'postgres') {
     const pool = await ensureSchema();
     if (!pool) return initialValue;
-    await pool.query(
-      `INSERT INTO birrgate_kv (key, value, updated_at)
-       VALUES ($1, $2::jsonb, NOW())
-       ON CONFLICT (key) DO NOTHING`,
-      [key, JSON.stringify(initialValue)]
-    );
-    const existing = await readKvJson<T>(key);
-    return existing ?? initialValue;
+    try {
+      await pool.query(
+        `INSERT INTO birrgate_kv (key, value, updated_at)
+         VALUES ($1, $2::jsonb, NOW())
+         ON CONFLICT (key) DO NOTHING`,
+        [key, JSON.stringify(initialValue)]
+      );
+      const existing = await readKvJson<T>(key);
+      return existing ?? initialValue;
+    } catch (err) {
+      if (isDatabaseUnavailableError(err)) throw err;
+      console.error(`[BirrGate DB] PostgreSQL seed failed for "${key}":`, sanitizeDbError(err));
+      throw new DatabaseUnavailableError('postgres', 'Database initialization failed.');
+    }
   }
   return initialValue;
 }
@@ -351,12 +653,19 @@ export function enqueueKvWrite<T>(key: string, value: T): Promise<void> {
     return Promise.resolve();
   }
   const queues = getWriteQueues();
+  const errors = getWriteErrors();
   const prev = queues.get(key) ?? Promise.resolve();
   const next = prev
     .catch(() => undefined)
     .then(async () => {
+      if (backend === 'mongodb') {
+        await writeMongoKv(key, value);
+        errors.delete(key);
+        return;
+      }
       if (backend === 'firestore') {
         await writeFirestoreKv(key, value);
+        errors.delete(key);
         return;
       }
       const pool = await ensureSchema();
@@ -369,12 +678,24 @@ export function enqueueKvWrite<T>(key: string, value: T): Promise<void> {
                updated_at = NOW()`,
         [key, JSON.stringify(value)]
       );
+      errors.delete(key);
     })
     .catch((err) => {
       console.error(
         `[BirrGate DB] Failed writing key "${key}":`,
-        err instanceof Error ? err.message : err
+        sanitizeDbError(err)
       );
+      if (backend === 'mongodb' || backend === 'postgres') {
+        errors.set(
+          key,
+          isDatabaseUnavailableError(err)
+            ? err
+            : new DatabaseUnavailableError(
+                backend,
+                'Database write failed. Please verify database connectivity and retry.'
+              )
+        );
+      }
     });
   queues.set(key, next);
   return next;
@@ -385,5 +706,48 @@ export async function flushKvKey(key: string): Promise<void> {
   const pending = queues.get(key);
   if (pending) {
     await pending;
+  }
+  const errors = getWriteErrors();
+  const writeErr = errors.get(key);
+  if (writeErr) {
+    errors.delete(key);
+    throw writeErr;
+  }
+}
+
+export async function checkDatabaseHealth(): Promise<{
+  backend: PersistenceBackend;
+  connected: boolean;
+  database?: string;
+}> {
+  const backend = getPersistenceBackend();
+  if (backend === 'none') {
+    return { backend, connected: true, database: 'local-file' };
+  }
+  if (backend === 'mongodb') {
+    try {
+      const db = await getMongoDb();
+      await db.command({ ping: 1 });
+      return { backend, connected: true, database: db.databaseName };
+    } catch {
+      return { backend, connected: false };
+    }
+  }
+  if (backend === 'postgres') {
+    try {
+      const pool = await ensureSchema();
+      if (!pool) return { backend, connected: false };
+      await pool.query('SELECT 1');
+      return { backend, connected: true };
+    } catch {
+      return { backend, connected: false };
+    }
+  }
+  try {
+    const db = await getFirestoreDb();
+    if (!db) return { backend, connected: false };
+    return { backend, connected: true, database: getFirebaseProjectConfig()?.firestoreDatabaseId || '(default)' };
+  } catch {
+    return { backend, connected: false };
   }
 }

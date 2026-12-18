@@ -332,6 +332,14 @@ function CheckoutContent({ txRef }: { txRef: string }) {
     }
   };
 
+  if (loading || !minSplashDone) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6">
+        <BrandLoadingScreen />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md space-y-4">
@@ -348,9 +356,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
           </span>
         </div>
 
-        {loading || !minSplashDone ? (
-          <BrandLoadingScreen compact />
-        ) : !session ? (
+        {!session ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
             <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
             <h1 className="text-base font-semibold text-slate-900">

@@ -13,10 +13,13 @@ import {
   loadWorkspaceState,
 } from '@/lib/workspace-server';
 
-export async function GET(
+import { withDatabaseGuard } from '@/lib/api-db-guard';
+
+export function GET(
   req: NextRequest,
   context: { params: Promise<{ txRef: string }> }
 ) {
+  return withDatabaseGuard(async () => {
   await Promise.all([
     ensureAuthStoreReady(),
     ensureWorkspaceStoreReady(),
@@ -100,4 +103,5 @@ export async function GET(
       confirmed_at: session?.confirmedAt ?? tx?.confirmedAt ?? null,
     },
   });
+  }, 'v1');
 }

@@ -55,10 +55,15 @@ import {
   isSafePublicHttpUrl,
 } from './server-gateway';
 import {
+  closeMongoClientForTests,
   getPersistenceBackend,
   isDatabasePersistenceEnabled,
+  isStrictExternalDatabase,
   isValidKvKey,
+  isValidMongoUri,
   readKvJson,
+  resolveMongoDbName,
+  sanitizeDbError,
 } from './db-persistence';
 
 function setupIsolatedDataDir(): string {
@@ -858,20 +863,40 @@ test('db-persistence validates KV keys and selects backend by env precedence', a
 
   await assert.rejects(() => readKvJson('../bad'), /Invalid persistence key format\./);
 
+  // Reject non-string NoSQL operator-style keys
+  assert.equal(isValidKvKey({ $ne: '' } as unknown as string), false);
+
   const prevDataDir = process.env.BIRRGATE_DATA_DIR;
   const prevDbUrl = process.env.DATABASE_URL;
+  const prevMongoUri = process.env.MONGODB_URI;
+  const prevMongoDbName = process.env.MONGODB_DB_NAME;
   const prevDisableFs = process.env.BIRRGATE_DISABLE_FIRESTORE;
   try {
     process.env.BIRRGATE_DATA_DIR = '/tmp/birrgate-isolated';
+    process.env.MONGODB_URI = 'mongodb+srv://user:pass@cluster0.example.mongodb.net/birrgate';
     delete process.env.DATABASE_URL;
+    delete process.env.MONGODB_DB_NAME;
     delete process.env.BIRRGATE_DISABLE_FIRESTORE;
     assert.equal(getPersistenceBackend(), 'none');
     assert.equal(isDatabasePersistenceEnabled(), false);
+    assert.equal(isStrictExternalDatabase(), false);
 
+    // MONGODB_URI takes precedence over DATABASE_URL and Firestore
     delete process.env.BIRRGATE_DATA_DIR;
+    process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/birrgate';
+    assert.equal(getPersistenceBackend(), 'mongodb');
+    assert.equal(isDatabasePersistenceEnabled(), true);
+    assert.equal(isStrictExternalDatabase(), true);
+
+    // DATABASE_URL containing mongodb:// or mongodb+srv:// also routes to mongodb
+    delete process.env.MONGODB_URI;
+    process.env.DATABASE_URL = 'mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true';
+    assert.equal(getPersistenceBackend(), 'mongodb');
+
     process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/birrgate';
     assert.equal(getPersistenceBackend(), 'postgres');
     assert.equal(isDatabasePersistenceEnabled(), true);
+    assert.equal(isStrictExternalDatabase(), true);
 
     delete process.env.DATABASE_URL;
     process.env.BIRRGATE_DISABLE_FIRESTORE = 'true';
@@ -881,11 +906,53 @@ test('db-persistence validates KV keys and selects backend by env precedence', a
     delete process.env.BIRRGATE_DISABLE_FIRESTORE;
     assert.equal(getPersistenceBackend(), 'firestore');
     assert.equal(isDatabasePersistenceEnabled(), true);
+    assert.equal(isStrictExternalDatabase(), false);
+
+    // MongoDB URI validation & DB name resolution
+    assert.equal(isValidMongoUri('mongodb+srv://u:p@cluster0.abc.mongodb.net/birrgate'), true);
+    assert.equal(isValidMongoUri('mongodb://localhost:27017/birrgate'), true);
+    assert.equal(isValidMongoUri('mongodb+srv://u:p@cluster0.abc.mongodb.net/ with space'), false);
+    assert.equal(isValidMongoUri('postgres://u:p@localhost:5432/db'), false);
+    assert.equal(
+      resolveMongoDbName('mongodb+srv://u:p@cluster0.abc.mongodb.net/?retryWrites=true'),
+      'birrgate'
+    );
+    assert.equal(
+      resolveMongoDbName('mongodb+srv://u:p@cluster0.abc.mongodb.net/birrgate_prod?retryWrites=true'),
+      'birrgate_prod'
+    );
+    assert.equal(
+      resolveMongoDbName('mongodb+srv://u:p@cluster0.abc.mongodb.net/birrgate_prod', 'custom_db'),
+      'custom_db'
+    );
+    assert.throws(
+      () => resolveMongoDbName('mongodb://localhost:27017', 'bad/name'),
+      /Invalid MONGODB_DB_NAME/
+    );
+
+    // Credential sanitization
+    const leaked = new Error(
+      'connect failed for mongodb+srv://admin:SuperSecret123!@cluster0.abc.mongodb.net/birrgate'
+    );
+    const cleaned = sanitizeDbError(leaked);
+    assert.equal(cleaned.includes('SuperSecret123!'), false);
+    assert.equal(cleaned.includes('admin:***@'), true);
+
+    // Rejects invalid / placeholder MONGODB_URI cleanly without connecting
+    process.env.MONGODB_URI = 'mongodb+srv://admin:<db_password>@cluster0.abc.mongodb.net/birrgate';
+    await assert.rejects(() => readKvJson('auth_state'), /placeholder password/i);
+    process.env.MONGODB_URI = 'not-a-mongo-uri';
+    await assert.rejects(() => readKvJson('auth_state'), /Invalid MONGODB_URI format/i);
   } finally {
+    await closeMongoClientForTests();
     if (prevDataDir === undefined) delete process.env.BIRRGATE_DATA_DIR;
     else process.env.BIRRGATE_DATA_DIR = prevDataDir;
     if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = prevDbUrl;
+    if (prevMongoUri === undefined) delete process.env.MONGODB_URI;
+    else process.env.MONGODB_URI = prevMongoUri;
+    if (prevMongoDbName === undefined) delete process.env.MONGODB_DB_NAME;
+    else process.env.MONGODB_DB_NAME = prevMongoDbName;
     if (prevDisableFs === undefined) delete process.env.BIRRGATE_DISABLE_FIRESTORE;
     else process.env.BIRRGATE_DISABLE_FIRESTORE = prevDisableFs;
   }

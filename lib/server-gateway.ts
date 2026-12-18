@@ -2,7 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  DatabaseUnavailableError,
+  getPersistenceBackend,
   isDatabasePersistenceEnabled,
+  isDatabaseUnavailableError,
+  isStrictExternalDatabase,
+  sanitizeDbError,
   seedKvJsonIfAbsent,
 } from './db-persistence';
 import type {
@@ -82,8 +87,16 @@ export async function ensureGatewaySecretsReady(): Promise<void> {
       globalThis.__birrgateGatewaySecretReadyPromise = undefined;
       console.error(
         '[BirrGate DB] Failed hydrating gateway signing secret:',
-        err instanceof Error ? err.message : err
+        sanitizeDbError(err)
       );
+      if (isStrictExternalDatabase()) {
+        throw isDatabaseUnavailableError(err)
+          ? err
+          : new DatabaseUnavailableError(
+              getPersistenceBackend(),
+              'Database connection is unavailable. Please check your database settings and retry.'
+            );
+      }
     });
   }
   await globalThis.__birrgateGatewaySecretReadyPromise;

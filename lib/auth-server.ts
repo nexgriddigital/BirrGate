@@ -4,11 +4,17 @@ import path from 'node:path';
 import type { NextRequest } from 'next/server';
 import { generateWebhookSecret } from './api-keys';
 import {
+  DatabaseUnavailableError,
   enqueueKvWrite,
   flushKvKey,
+  getPersistenceBackend,
   isDatabasePersistenceEnabled,
+  isDatabaseUnavailableError,
+  isStrictExternalDatabase,
   readKvJson,
+  sanitizeDbError,
   seedKvJsonIfAbsent,
+  type PersistenceBackend,
 } from './db-persistence';
 import { extractBearerToken, isSafePublicHttpUrl } from './server-gateway';
 import type {
@@ -47,6 +53,7 @@ declare global {
   var __birrgateAuthStore: AuthStoreState | undefined;
   var __birrgateAuthSecret: string | undefined;
   var __birrgateAuthHydratedPromise: Promise<void> | undefined;
+  var __birrgateAuthHydratedBackend: PersistenceBackend | undefined;
 }
 
 function getAuthStorePath(): string {
@@ -190,9 +197,18 @@ function persistAuthStateToFile(state: AuthStoreState): void {
 
 function persistAuthState(state: AuthStoreState): void {
   persistAuthStateToFile(state);
-  if (isDatabasePersistenceEnabled()) {
-    void enqueueKvWrite(AUTH_STATE_KV_KEY, state);
+  if (!isDatabasePersistenceEnabled()) return;
+  const backend = getPersistenceBackend();
+  if (
+    isStrictExternalDatabase() &&
+    globalThis.__birrgateAuthHydratedBackend !== backend
+  ) {
+    console.warn(
+      '[BirrGate DB] Skipped auth write because the configured database has not been hydrated yet.'
+    );
+    return;
   }
+  void enqueueKvWrite(AUTH_STATE_KV_KEY, state);
 }
 
 function tryReadAuthFile(filePath: string): AuthStoreState | null {
@@ -271,6 +287,7 @@ export async function ensureAuthStoreReady(): Promise<void> {
           settings: existingDbState.settings,
         });
         globalThis.__birrgateAuthStore = normalized;
+        globalThis.__birrgateAuthHydratedBackend = getPersistenceBackend();
         persistAuthStateToFile(normalized);
         return;
       }
@@ -289,13 +306,22 @@ export async function ensureAuthStoreReady(): Promise<void> {
         settings: seeded?.settings || seedCandidate.settings,
       });
       globalThis.__birrgateAuthStore = normalized;
+      globalThis.__birrgateAuthHydratedBackend = getPersistenceBackend();
       persistAuthStateToFile(normalized);
     })().catch((err) => {
       globalThis.__birrgateAuthHydratedPromise = undefined;
       console.error(
         '[BirrGate DB] Failed hydrating auth store:',
-        err instanceof Error ? err.message : err
+        sanitizeDbError(err)
       );
+      if (isStrictExternalDatabase()) {
+        throw isDatabaseUnavailableError(err)
+          ? err
+          : new DatabaseUnavailableError(
+              getPersistenceBackend(),
+              'Database connection is unavailable. Please check your database settings and retry.'
+            );
+      }
     });
   }
 
@@ -310,6 +336,7 @@ export function resetAuthStoreCacheForTests(): void {
   globalThis.__birrgateAuthStore = undefined;
   globalThis.__birrgateAuthSecret = undefined;
   globalThis.__birrgateAuthHydratedPromise = undefined;
+  globalThis.__birrgateAuthHydratedBackend = undefined;
 }
 
 export function toPublicUser(user: StoredUserRecord): AuthUser {
