@@ -106,7 +106,7 @@ export function PWAInstallButton({
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition-colors"
+                className="w-full min-h-[44px] rounded-xl bg-slate-900/80 hover:bg-slate-800/85 backdrop-blur-md border border-white/15 shadow-sm text-white text-sm font-medium transition-colors"
               >
                 Got it
               </button>

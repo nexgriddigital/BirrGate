@@ -10,6 +10,7 @@ import {
   type LegalDocumentSlug,
   type LegalSection,
 } from '@/lib/legal-documents';
+import { EthiopiaBackdrop } from './EthiopiaBackdrop';
 
 interface LegalDocumentShellProps {
   activeSlug: LegalDocumentSlug | 'overview';
@@ -31,7 +32,8 @@ export function LegalDocumentShell({
   children,
 }: LegalDocumentShellProps) {
   return (
-    <div className="min-h-screen bg-transparent text-slate-900 flex flex-col">
+    <div className="relative isolate min-h-screen bg-transparent text-slate-900 flex flex-col">
+      <EthiopiaBackdrop variant="console" />
       {/* Sticky single-row top bar (56px, 3 zones) */}
       <header className="no-print sticky top-0 z-30 h-14 glass-bar">
         <div className="max-w-[1200px] h-full mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">

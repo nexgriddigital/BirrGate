@@ -152,7 +152,7 @@ function AnimatedReceiptDialog({
               onClick={handleReplay}
               aria-label="Replay receipt animation"
               title="Replay receipt animation"
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+              className="p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -160,7 +160,7 @@ function AnimatedReceiptDialog({
               type="button"
               onClick={onClose}
               aria-label="Close receipt modal"
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+              className="p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

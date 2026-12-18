@@ -25,6 +25,7 @@ import {
   enqueueKvWrite,
   flushKvKey,
   getPersistenceBackend,
+  hasPendingKvWrite,
   isDatabasePersistenceEnabled,
   isDatabaseUnavailableError,
   isStrictExternalDatabase,
@@ -64,11 +65,13 @@ export interface WorkspaceState {
 
 const WORKSPACE_STATE_KV_KEY = 'workspace_state';
 const INCOMING_SMS_KV_KEY = 'incoming_sms';
+const WORKSPACE_SYNC_TTL_MS = 5_000;
 
 declare global {
   var __birrgateWorkspaceStore: WorkspaceState | undefined;
   var __birrgateWorkspaceHydratedPromise: Promise<void> | undefined;
   var __birrgateWorkspaceHydratedBackend: PersistenceBackend | undefined;
+  var __birrgateWorkspaceLastSyncAt: number | undefined;
 }
 
 function getWorkspacePath(): string {
@@ -269,9 +272,26 @@ function hydrateIncomingSmsFromObject(
   if (!obj || typeof obj !== 'object') return;
   const mem = getMemoryStore();
   for (const [pairingCode, list] of Object.entries(obj)) {
-    if (Array.isArray(list) && !mem.incomingSms.has(pairingCode)) {
+    if (!Array.isArray(list)) continue;
+    const existing = mem.incomingSms.get(pairingCode);
+    if (!existing || existing.length === 0) {
       mem.incomingSms.set(pairingCode, list);
+      continue;
     }
+    const byId = new Map<string, IncomingAndroidSms>();
+    for (const item of existing) {
+      byId.set(item.id, item);
+    }
+    for (const item of list) {
+      const prev = byId.get(item.id);
+      if (!prev || (!prev.processed && item.processed)) {
+        byId.set(item.id, item);
+      }
+    }
+    const merged = Array.from(byId.values())
+      .sort((a, b) => (b.receivedAt || '').localeCompare(a.receivedAt || ''))
+      .slice(0, 50);
+    mem.incomingSms.set(pairingCode, merged);
   }
 }
 
@@ -331,6 +351,7 @@ export async function ensureWorkspaceStoreReady(): Promise<void> {
       );
       hydrateIncomingSmsFromObject(incomingObj);
       globalThis.__birrgateWorkspaceHydratedBackend = getPersistenceBackend();
+      globalThis.__birrgateWorkspaceLastSyncAt = Date.now();
     })().catch((err) => {
       globalThis.__birrgateWorkspaceHydratedPromise = undefined;
       console.error(
@@ -349,6 +370,62 @@ export async function ensureWorkspaceStoreReady(): Promise<void> {
   }
 
   await globalThis.__birrgateWorkspaceHydratedPromise;
+
+  const backend = getPersistenceBackend();
+  const lastSync = globalThis.__birrgateWorkspaceLastSyncAt ?? 0;
+  if (
+    globalThis.__birrgateWorkspaceHydratedBackend === backend &&
+    Date.now() - lastSync >= WORKSPACE_SYNC_TTL_MS &&
+    !hasPendingKvWrite(WORKSPACE_STATE_KV_KEY) &&
+    !hasPendingKvWrite(INCOMING_SMS_KV_KEY)
+  ) {
+    globalThis.__birrgateWorkspaceLastSyncAt = Date.now();
+    try {
+      const [latestDb, incomingObj] = await Promise.all([
+        readKvJson<Partial<WorkspaceState>>(WORKSPACE_STATE_KV_KEY),
+        readKvJson<Record<string, IncomingAndroidSms[]>>(INCOMING_SMS_KV_KEY),
+      ]);
+      const normalizedDb = normalizeWorkspacePayload(latestDb);
+      if (normalizedDb && !hasPendingKvWrite(WORKSPACE_STATE_KV_KEY)) {
+        globalThis.__birrgateWorkspaceStore = normalizedDb;
+        const mem = getMemoryStore();
+        for (const tx of normalizedDb.transactions) {
+          mem.transactions.set(tx.txRef, tx);
+          mem.sessions.set(tx.txRef, {
+            txRef: tx.txRef,
+            ownerId: tx.ownerId,
+            projectId: tx.projectId,
+            projectName: tx.projectName,
+            environment: tx.environment,
+            amount: tx.amount,
+            currency: 'ETB',
+            merchantTelebirrNumber: tx.telebirrPayToNumber,
+            merchantTelebirrName: tx.telebirrPayToName,
+            description: tx.description,
+            telebirrRefNumber: tx.telebirrRefNumber,
+            status: tx.status,
+            returnUrl: tx.returnUrl,
+            createdAt: tx.createdAt,
+            updatedAt: tx.updatedAt,
+            submittedAt: tx.submittedAt,
+            confirmedAt: tx.confirmedAt,
+          });
+        }
+        for (const rcpt of normalizedDb.receipts) {
+          mem.receipts.set(rcpt.txRef, rcpt);
+        }
+        persistWorkspaceToFile(normalizedDb);
+      }
+      if (incomingObj && !hasPendingKvWrite(INCOMING_SMS_KV_KEY)) {
+        hydrateIncomingSmsFromObject(incomingObj);
+      }
+    } catch (err) {
+      console.warn(
+        '[BirrGate DB] Workspace background sync refresh failed:',
+        sanitizeDbError(err)
+      );
+    }
+  }
 }
 
 export async function flushWorkspacePersistence(): Promise<void> {
@@ -362,6 +439,7 @@ export function resetWorkspaceStoreCacheForTests(): void {
   globalThis.__birrgateWorkspaceStore = undefined;
   globalThis.__birrgateWorkspaceHydratedPromise = undefined;
   globalThis.__birrgateWorkspaceHydratedBackend = undefined;
+  globalThis.__birrgateWorkspaceLastSyncAt = undefined;
 }
 
 function buildSignedWebhookBody(

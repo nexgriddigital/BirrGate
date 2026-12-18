@@ -38,93 +38,94 @@
 
   /* Light frosted glass surfaces (console, checkout, mobile companion, legal) */
   .glass-surface {
-    background: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.88);
+    background: rgba(255, 255, 255, 0.56);
+    backdrop-filter: blur(22px) saturate(185%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    border: 1px solid rgba(255, 255, 255, 0.78);
     box-shadow:
-      0 10px 30px rgba(15, 23, 42, 0.04),
-      inset 0 1px 0 rgba(255, 255, 255, 0.98);
+      0 10px 30px rgba(15, 23, 42, 0.06),
+      0 1px 2px rgba(15, 23, 42, 0.03),
+      inset 0 1px 0 rgba(255, 255, 255, 0.94);
   }
 
   .glass-surface-strong {
-    background: rgba(255, 255, 255, 0.84);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.68);
+    backdrop-filter: blur(26px) saturate(190%);
+    -webkit-backdrop-filter: blur(26px) saturate(190%);
+    border: 1px solid rgba(255, 255, 255, 0.86);
     box-shadow:
-      0 16px 40px rgba(15, 23, 42, 0.05),
-      inset 0 1px 0 #ffffff;
+      0 16px 40px rgba(15, 23, 42, 0.07),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98);
   }
 
   /* Single-elevation inset well without redundant nested blur */
   .glass-subtle {
-    background: rgba(255, 255, 255, 0.58);
-    border: 1px solid rgba(255, 255, 255, 0.82);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.68);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82);
   }
 
   .glass-bar {
-    background: rgba(255, 255, 255, 0.78);
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.88);
+    background: rgba(255, 255, 255, 0.60);
+    backdrop-filter: blur(24px) saturate(185%);
+    -webkit-backdrop-filter: blur(24px) saturate(185%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.76);
     box-shadow:
-      0 4px 20px rgba(15, 23, 42, 0.03),
-      inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+      0 4px 20px rgba(15, 23, 42, 0.05),
+      inset 0 -1px 0 rgba(15, 23, 42, 0.05);
   }
 
   .glass-subbar {
-    background: rgba(255, 255, 255, 0.52);
-    backdrop-filter: blur(16px) saturate(160%);
-    -webkit-backdrop-filter: blur(16px) saturate(160%);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.76);
+    background: rgba(255, 255, 255, 0.44);
+    backdrop-filter: blur(18px) saturate(175%);
+    -webkit-backdrop-filter: blur(18px) saturate(175%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.66);
   }
 
   .glass-bar-bottom {
-    background: rgba(255, 255, 255, 0.82);
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    border-top: 1px solid rgba(255, 255, 255, 0.90);
+    background: rgba(255, 255, 255, 0.64);
+    backdrop-filter: blur(24px) saturate(185%);
+    -webkit-backdrop-filter: blur(24px) saturate(185%);
+    border-top: 1px solid rgba(255, 255, 255, 0.82);
     box-shadow:
-      0 -4px 20px rgba(15, 23, 42, 0.03),
-      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      0 -4px 20px rgba(15, 23, 42, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
 
   .glass-modal {
-    background: rgba(255, 255, 255, 0.90);
-    backdrop-filter: blur(28px) saturate(185%);
-    -webkit-backdrop-filter: blur(28px) saturate(185%);
-    border: 1px solid rgba(255, 255, 255, 0.96);
+    background: rgba(255, 255, 255, 0.80);
+    backdrop-filter: blur(30px) saturate(195%);
+    -webkit-backdrop-filter: blur(30px) saturate(195%);
+    border: 1px solid rgba(255, 255, 255, 0.90);
     box-shadow:
-      0 24px 64px rgba(15, 23, 42, 0.14),
+      0 24px 64px rgba(15, 23, 42, 0.16),
       inset 0 1px 0 rgba(255, 255, 255, 0.98);
   }
 
   .glass-overlay {
-    background: rgba(6, 19, 29, 0.38);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: rgba(6, 19, 29, 0.36);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
   }
 
   .glass-input {
-    background: rgba(255, 255, 255, 0.86);
-    border: 1px solid rgba(148, 163, 184, 0.38);
-    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+    background: rgba(255, 255, 255, 0.70);
+    border: 1px solid rgba(148, 163, 184, 0.42);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
   .glass-btn {
-    background: rgba(255, 255, 255, 0.74);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.90);
+    background: rgba(255, 255, 255, 0.58);
+    backdrop-filter: blur(14px) saturate(170%);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    border: 1px solid rgba(255, 255, 255, 0.80);
     box-shadow:
-      0 2px 8px rgba(15, 23, 42, 0.03),
-      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      0 2px 8px rgba(15, 23, 42, 0.04),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
 
   .glass-btn:hover {
-    background: rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.84);
   }
 
   /* Smoked glass surfaces (landing page & sign-in over Ethiopia backdrop) — lightened & ethereal */

@@ -1234,7 +1234,7 @@ export function SettingsView({
                         type="button"
                         disabled={resetBusyScope !== null}
                         onClick={() => void handleReset('gateway_settings')}
-                        className="px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                        className="px-3 py-1.5 text-xs font-medium text-white bg-slate-900/80 hover:bg-slate-800/85 backdrop-blur-md border border-white/15 shadow-sm disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
                       >
                         {resetBusyScope === 'gateway_settings'
                           ? 'Resetting...'

@@ -8,6 +8,7 @@ import {
   enqueueKvWrite,
   flushKvKey,
   getPersistenceBackend,
+  hasPendingKvWrite,
   isDatabasePersistenceEnabled,
   isDatabaseUnavailableError,
   isStrictExternalDatabase,
@@ -48,12 +49,14 @@ interface AuthStoreState {
 
 const AUTH_STATE_KV_KEY = 'auth_state';
 const SESSION_SECRET_KV_KEY = 'session_secret';
+const AUTH_SYNC_TTL_MS = 5_000;
 
 declare global {
   var __birrgateAuthStore: AuthStoreState | undefined;
   var __birrgateAuthSecret: string | undefined;
   var __birrgateAuthHydratedPromise: Promise<void> | undefined;
   var __birrgateAuthHydratedBackend: PersistenceBackend | undefined;
+  var __birrgateAuthLastSyncAt: number | undefined;
   var __birrgateLoginRateLimits: Map<string, number[]> | undefined;
 }
 
@@ -403,6 +406,7 @@ export async function ensureAuthStoreReady(): Promise<void> {
         });
         globalThis.__birrgateAuthStore = normalized;
         globalThis.__birrgateAuthHydratedBackend = getPersistenceBackend();
+        globalThis.__birrgateAuthLastSyncAt = Date.now();
         persistAuthStateToFile(normalized);
         return;
       }
@@ -422,6 +426,7 @@ export async function ensureAuthStoreReady(): Promise<void> {
       });
       globalThis.__birrgateAuthStore = normalized;
       globalThis.__birrgateAuthHydratedBackend = getPersistenceBackend();
+      globalThis.__birrgateAuthLastSyncAt = Date.now();
       persistAuthStateToFile(normalized);
     })().catch((err) => {
       globalThis.__birrgateAuthHydratedPromise = undefined;
@@ -437,10 +442,43 @@ export async function ensureAuthStoreReady(): Promise<void> {
               'Database connection is unavailable. Please check your database settings and retry.'
             );
       }
+      loadAuthState();
+      getSessionSecret();
     });
   }
 
   await globalThis.__birrgateAuthHydratedPromise;
+
+  const backend = getPersistenceBackend();
+  const lastSync = globalThis.__birrgateAuthLastSyncAt ?? 0;
+  if (
+    globalThis.__birrgateAuthHydratedBackend === backend &&
+    Date.now() - lastSync >= AUTH_SYNC_TTL_MS &&
+    !hasPendingKvWrite(AUTH_STATE_KV_KEY)
+  ) {
+    globalThis.__birrgateAuthLastSyncAt = Date.now();
+    try {
+      const latestDbState = await readKvJson<Partial<AuthStoreState>>(AUTH_STATE_KV_KEY);
+      if (
+        latestDbState &&
+        Array.isArray(latestDbState.users) &&
+        latestDbState.settings &&
+        !hasPendingKvWrite(AUTH_STATE_KV_KEY)
+      ) {
+        const normalized = ensureMasterIntegrity({
+          users: latestDbState.users,
+          settings: latestDbState.settings,
+        });
+        globalThis.__birrgateAuthStore = normalized;
+        persistAuthStateToFile(normalized);
+      }
+    } catch (err) {
+      console.warn(
+        '[BirrGate DB] Auth background sync refresh failed:',
+        sanitizeDbError(err)
+      );
+    }
+  }
 }
 
 export async function flushAuthPersistence(): Promise<void> {
@@ -452,6 +490,7 @@ export function resetAuthStoreCacheForTests(): void {
   globalThis.__birrgateAuthSecret = undefined;
   globalThis.__birrgateAuthHydratedPromise = undefined;
   globalThis.__birrgateAuthHydratedBackend = undefined;
+  globalThis.__birrgateAuthLastSyncAt = undefined;
 }
 
 export function toPublicUser(user: StoredUserRecord): AuthUser {

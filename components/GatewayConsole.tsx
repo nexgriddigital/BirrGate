@@ -22,6 +22,7 @@ import { useAuth } from './AuthProvider';
 import { SignInScreen } from './SignInScreen';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BrandLoadingScreen, BRAND_LOADING_MIN_MS } from './BrandLoadingScreen';
+import { EthiopiaBackdrop } from './EthiopiaBackdrop';
 import { LegalFooter } from './LegalFooter';
 import type {
   GatewayEnvironment,
@@ -163,6 +164,25 @@ function AuthenticatedConsole() {
       cancelled = true;
     };
   }, [user, token, authFetch, pickPreferredProjectId]);
+
+  useEffect(() => {
+    if (!user || !token || !workspaceLoaded) return;
+    const handleSync = () => {
+      if (document.visibilityState === 'visible') {
+        void loadWorkspace();
+      }
+    };
+    window.addEventListener('focus', handleSync);
+    window.addEventListener('online', handleSync);
+    document.addEventListener('visibilitychange', handleSync);
+    const interval = window.setInterval(handleSync, 30_000);
+    return () => {
+      window.removeEventListener('focus', handleSync);
+      window.removeEventListener('online', handleSync);
+      document.removeEventListener('visibilitychange', handleSync);
+      window.clearInterval(interval);
+    };
+  }, [user, token, workspaceLoaded, loadWorkspace]);
 
   const activeProject = useMemo(
     () =>
@@ -634,14 +654,16 @@ function AuthenticatedConsole() {
 
   if (loadingWorkspace) {
     return (
-      <div className="min-h-screen bg-transparent flex items-center justify-center p-6">
+      <div className="relative isolate min-h-screen bg-transparent flex items-center justify-center p-6">
+        <EthiopiaBackdrop variant="console" />
         <BrandLoadingScreen />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-transparent text-slate-900">
+    <div className="relative isolate min-h-screen flex flex-col bg-transparent text-slate-900">
+      <EthiopiaBackdrop variant="console" />
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 glass-bar">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-3 xl:gap-8">

@@ -27,6 +27,7 @@ import {
   BrandLoadingScreen,
   BRAND_LOADING_MIN_MS,
 } from '@/components/BrandLoadingScreen';
+import { EthiopiaBackdrop } from '@/components/EthiopiaBackdrop';
 import { LegalFooter } from '@/components/LegalFooter';
 
 const SANDBOX_STORAGE_KEY = 'birrgate_sandbox_v2';
@@ -53,7 +54,8 @@ export default function HostedTelebirrCheckoutPage({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-transparent flex items-center justify-center p-6">
+        <div className="relative isolate min-h-screen bg-transparent flex items-center justify-center p-6">
+          <EthiopiaBackdrop variant="console" />
           <div className="w-full max-w-md">
             <BrandLoadingScreen compact />
           </div>
@@ -334,24 +336,26 @@ function CheckoutContent({ txRef }: { txRef: string }) {
 
   if (loading || !minSplashDone) {
     return (
-      <div className="min-h-screen bg-transparent flex items-center justify-center p-4 sm:p-6">
+      <div className="relative isolate min-h-screen bg-transparent flex items-center justify-center p-4 sm:p-6">
+        <EthiopiaBackdrop variant="console" />
         <BrandLoadingScreen />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-transparent flex flex-col items-center justify-center p-4 sm:p-6">
+    <div className="relative isolate min-h-screen bg-transparent flex flex-col items-center justify-center p-4 sm:p-6">
+      <EthiopiaBackdrop variant="console" />
       <div className="w-full max-w-md space-y-4">
         <div className="flex items-center justify-between">
           <Link
             href="/console"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-slate-950"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Merchant Console
           </Link>
-          <span className="text-xs font-medium text-slate-500">
+          <span className="text-xs font-medium text-slate-600">
             Telebirr Checkout
           </span>
         </div>
@@ -644,7 +648,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
         )}
 
         <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-600">
             <div className="w-5 h-5 rounded overflow-hidden border border-white/80 bg-white/95 p-0.5 shrink-0">
               <Image
                 src="/assets/aistudio/Gemini_Generated_Image_mggvoemggvoemggv_ae90fb45.jpeg"

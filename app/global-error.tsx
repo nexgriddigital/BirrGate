@@ -3,7 +3,6 @@
 import React from 'react';
 
 export default function GlobalError({
-  error,
   reset,
 }: {
   error: Error & { digest?: string };
@@ -15,7 +14,7 @@ export default function GlobalError({
         <div className="max-w-md w-full bg-slate-800 border border-slate-700 rounded-2xl p-8 space-y-4 text-center">
           <h2 className="text-xl font-bold">System Error</h2>
           <p className="text-sm text-slate-400">
-            {error?.message || 'BirrGate encountered an unexpected system error.'}
+            BirrGate encountered an unexpected error. Please reload or try again.
           </p>
           <button
             type="button"

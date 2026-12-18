@@ -832,7 +832,16 @@ export function enqueueKvWrite<T>(key: string, value: T): Promise<void> {
       }
     });
   queues.set(key, next);
+  void next.finally(() => {
+    if (queues.get(key) === next) {
+      queues.delete(key);
+    }
+  });
   return next;
+}
+
+export function hasPendingKvWrite(key: string): boolean {
+  return getWriteQueues().has(key);
 }
 
 export async function flushKvKey(key: string): Promise<void> {

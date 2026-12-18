@@ -8,7 +8,10 @@ import { OfflineIndicator } from '@/components/OfflineIndicator';
 export function ClientProviders({ children }: { children: React.ReactNode }) {
   return (
     <ErrorBoundary>
-      {children}
+      <AuthProvider>
+        {children}
+        <OfflineIndicator />
+      </AuthProvider>
     </ErrorBoundary>
   );
 }

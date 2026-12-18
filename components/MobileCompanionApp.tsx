@@ -26,6 +26,7 @@ import { useAuth } from './AuthProvider';
 import { SignInScreen } from './SignInScreen';
 import { AnimatedReceiptModal } from './AnimatedReceiptModal';
 import { BrandLoadingScreen, BRAND_LOADING_MIN_MS } from './BrandLoadingScreen';
+import { EthiopiaBackdrop } from './EthiopiaBackdrop';
 import { PWAInstallButton } from './PWAInstallButton';
 import { TransactionStatusText } from './StatusIndicator';
 import { copyTextSafely } from '@/lib/clipboard';
@@ -151,6 +152,25 @@ function AuthenticatedMobileApp() {
       cancelled = true;
     };
   }, [user, token, authFetch, pickPreferredProjectId]);
+
+  useEffect(() => {
+    if (!user || !token || !workspaceLoaded) return;
+    const handleSync = () => {
+      if (document.visibilityState === 'visible') {
+        void loadWorkspace();
+      }
+    };
+    window.addEventListener('focus', handleSync);
+    window.addEventListener('online', handleSync);
+    document.addEventListener('visibilitychange', handleSync);
+    const interval = window.setInterval(handleSync, 30_000);
+    return () => {
+      window.removeEventListener('focus', handleSync);
+      window.removeEventListener('online', handleSync);
+      document.removeEventListener('visibilitychange', handleSync);
+      window.clearInterval(interval);
+    };
+  }, [user, token, workspaceLoaded, loadWorkspace]);
 
   const activeProject = useMemo(
     () =>
@@ -538,7 +558,8 @@ function AuthenticatedMobileApp() {
   const orgName = settings?.organizationName || user.organization;
 
   return (
-    <div className="min-h-screen bg-transparent text-slate-900 flex flex-col">
+    <div className="relative isolate min-h-screen bg-transparent text-slate-900 flex flex-col">
+      <EthiopiaBackdrop variant="console" />
       {/* Compact Mobile Top App Bar (56px) */}
       <header className="sticky top-0 z-30 h-14 glass-bar">
         <div className="max-w-3xl mx-auto h-full px-4 flex items-center justify-between gap-3">
@@ -1073,7 +1094,7 @@ function AuthenticatedMobileApp() {
                       onClick={() => setOrderFilter(tab.id)}
                       className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-xl whitespace-nowrap shrink-0 transition-colors ${
                         orderFilter === tab.id
-                          ? 'bg-slate-900 text-white'
+                          ? 'bg-slate-900/80 text-white backdrop-blur-md border border-white/20 shadow-sm'
                           : 'glass-btn text-slate-700'
                       }`}
                     >

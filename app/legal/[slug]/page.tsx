@@ -13,7 +13,11 @@ import {
   getLegalDocumentBySlug,
 } from '@/lib/legal-documents';
 
-export const dynamic = 'force-dynamic';
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return getAllLegalSlugs().map((slug) => ({ slug }));
+}
 
 export async function generateMetadata({
   params,
