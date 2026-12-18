@@ -14,6 +14,7 @@ interface MongoKvDocument {
 
 const KV_COLLECTION = 'birrgate_kv';
 const DEFAULT_MONGODB_DB_NAME = 'birrgate';
+const RESERVED_MONGO_DB_NAMES = new Set(['admin', 'local', 'config']);
 const VALID_KV_KEY_PATTERN = /^[a-zA-Z0-9_\-]{1,128}$/;
 const INVALID_MONGO_DB_NAME_PATTERN = /[/\\.\s"$*<>:|?]/;
 const MAX_FIRESTORE_VALUE_BYTES = 950_000;
@@ -64,16 +65,8 @@ export function sanitizeDbError(err: unknown): string {
   );
 }
 
-function stripOuterQuotes(value: string): string {
-  const trimmed = value.trim();
-  if (
-    trimmed.length >= 2 &&
-    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-      (trimmed.startsWith("'") && trimmed.endsWith("'")))
-  ) {
-    return trimmed.slice(1, -1).trim();
-  }
-  return trimmed;
+export function stripOuterQuotes(value: string): string {
+  return value.trim().replace(/^["']+|["']+$/g, '').trim();
 }
 
 function getConfiguredMongoUri(): string {
@@ -105,7 +98,7 @@ export function isValidMongoUri(uri: string): boolean {
 }
 
 export function resolveMongoDbName(uri: string, explicitDbName?: string): string {
-  const explicit = (explicitDbName ?? process.env.MONGODB_DB_NAME ?? '').trim();
+  const explicit = stripOuterQuotes(explicitDbName ?? process.env.MONGODB_DB_NAME ?? '');
   if (explicit) {
     if (explicit.length > 63 || INVALID_MONGO_DB_NAME_PATTERN.test(explicit)) {
       throw new DatabaseUnavailableError(
@@ -113,13 +106,24 @@ export function resolveMongoDbName(uri: string, explicitDbName?: string): string
         'Invalid MONGODB_DB_NAME. Use 1-63 letters, numbers, hyphens, or underscores.'
       );
     }
+    if (RESERVED_MONGO_DB_NAMES.has(explicit.toLowerCase())) {
+      throw new DatabaseUnavailableError(
+        'mongodb',
+        'MONGODB_DB_NAME cannot be a reserved system database (admin, local, or config). Use "birrgate" instead.'
+      );
+    }
     return explicit;
   }
   try {
-    const parsed = new URL(uri.trim());
+    const parsed = new URL(stripOuterQuotes(uri));
     const rawSegment = parsed.pathname.replace(/^\/+/, '').split('/')[0] || '';
     const decoded = decodeURIComponent(rawSegment).trim();
-    if (decoded && decoded.length <= 63 && !INVALID_MONGO_DB_NAME_PATTERN.test(decoded)) {
+    if (
+      decoded &&
+      decoded.length <= 63 &&
+      !INVALID_MONGO_DB_NAME_PATTERN.test(decoded) &&
+      !RESERVED_MONGO_DB_NAMES.has(decoded.toLowerCase())
+    ) {
       return decoded;
     }
   } catch {
@@ -206,10 +210,97 @@ function parseSerializedKvValue<T>(raw: unknown): T | null {
   return null;
 }
 
-function isMongoDuplicateKeyError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
+function getMongoErrorCode(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object') return undefined;
   const code = (err as { code?: unknown }).code;
-  return code === 11000;
+  return typeof code === 'number' ? code : undefined;
+}
+
+function getMongoErrorCodeName(err: unknown): string {
+  if (!err || typeof err !== 'object') return '';
+  const codeName = (err as { codeName?: unknown }).codeName;
+  return typeof codeName === 'string' ? codeName : '';
+}
+
+export function classifyMongoOperationError(
+  operation: 'read' | 'initialization' | 'write',
+  err: unknown
+): string {
+  const code = getMongoErrorCode(err);
+  const codeName = getMongoErrorCodeName(err);
+  const detail = sanitizeDbError(err);
+
+  if (
+    code === 13 ||
+    codeName === 'Unauthorized' ||
+    (code === 8000 && /not allowed|unauthorized|not authorized/i.test(detail)) ||
+    /not authorized|not allowed to do action|unauthorized/i.test(detail)
+  ) {
+    return 'MongoDB user lacks permission to access the configured database. In MongoDB Atlas → Database Access, grant the user "Read and write to any database" and ensure MONGODB_DB_NAME is "birrgate" (not "admin").';
+  }
+  if (
+    code === 79 ||
+    codeName === 'UnknownReplWriteConcern' ||
+    /write concern/i.test(detail)
+  ) {
+    return 'Invalid write concern (w=...) in MONGODB_URI. Use "w=majority" with no trailing quotes or extra characters.';
+  }
+  if (
+    code === 73 ||
+    codeName === 'InvalidNamespace' ||
+    /invalid namespace|invalid database name/i.test(detail)
+  ) {
+    return 'Invalid MongoDB database name. Check the path in MONGODB_URI and remove special characters from MONGODB_DB_NAME.';
+  }
+  if (
+    code === 18 ||
+    codeName === 'AuthenticationFailed' ||
+    /bad auth|authentication failed|auth failed|SCRAM/i.test(detail)
+  ) {
+    return 'MongoDB authentication failed. Verify the username and password in MONGODB_URI (and URL-encode special characters like @, #, :, or %).';
+  }
+  if (
+    code === 12520 ||
+    (codeName === 'AtlasError' && /space quota|over quota|storage size|disk space/i.test(detail)) ||
+    /space quota|exceeded.*quota|over your space quota/i.test(detail)
+  ) {
+    return 'MongoDB Atlas storage quota exceeded. Free up space or upgrade the cluster tier in MongoDB Atlas.';
+  }
+  if (
+    /ssl alert number 80|tlsv1 alert internal error|ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR|querySrv|ENOTFOUND|EAI_AGAIN/i.test(
+      detail
+    )
+  ) {
+    return classifyMongoConnectionError(detail);
+  }
+  return `Database ${operation} failed${typeof code === 'number' ? ` (MongoDB code ${code})` : ''}. Check Render/server logs and MONGODB_URI settings.`;
+}
+
+function isMongoDuplicateKeyError(err: unknown, depth = 0): boolean {
+  if (!err || typeof err !== 'object' || depth > 3) return false;
+  const record = err as {
+    code?: unknown;
+    codeName?: unknown;
+    message?: unknown;
+    writeErrors?: unknown;
+    cause?: unknown;
+  };
+  if (record.code === 11000 || record.codeName === 'DuplicateKey') {
+    return true;
+  }
+  if (typeof record.message === 'string' && /\bE11000\b/i.test(record.message)) {
+    return true;
+  }
+  if (
+    Array.isArray(record.writeErrors) &&
+    record.writeErrors.some((entry) => isMongoDuplicateKeyError(entry, depth + 1))
+  ) {
+    return true;
+  }
+  if (record.cause) {
+    return isMongoDuplicateKeyError(record.cause, depth + 1);
+  }
+  return false;
 }
 
 async function getMongoDb(): Promise<Db> {
@@ -303,15 +394,21 @@ async function readMongoKv<T>(key: string): Promise<T | null> {
     return parseSerializedKvValue<T>(doc.value);
   } catch (err) {
     if (isDatabaseUnavailableError(err)) throw err;
-    console.error(`[BirrGate DB] MongoDB read failed for "${key}":`, sanitizeDbError(err));
-    throw new DatabaseUnavailableError(
-      'mongodb',
-      'Database read failed. Please retry in a moment.'
+    const code = getMongoErrorCode(err);
+    const detail = sanitizeDbError(err);
+    console.error(
+      `[BirrGate DB] MongoDB read failed for "${key}" (db: "${collection.dbName}", code: ${code ?? 'none'}):`,
+      detail
     );
+    throw new DatabaseUnavailableError('mongodb', classifyMongoOperationError('read', err));
   }
 }
 
 async function seedMongoKvIfAbsent<T>(key: string, initialValue: T): Promise<T> {
+  const existing = await readMongoKv<T>(key);
+  if (existing !== null) {
+    return existing;
+  }
   const collection = await getMongoCollection();
   const serialized = JSON.stringify(initialValue);
   if (Buffer.byteLength(serialized, 'utf8') > MAX_MONGODB_VALUE_BYTES) {
@@ -327,14 +424,19 @@ async function seedMongoKvIfAbsent<T>(key: string, initialValue: T): Promise<T> 
     return initialValue;
   } catch (err) {
     if (isMongoDuplicateKeyError(err)) {
-      const existing = await readMongoKv<T>(key);
-      return existing ?? initialValue;
+      const concurrent = await readMongoKv<T>(key);
+      return concurrent ?? initialValue;
     }
     if (isDatabaseUnavailableError(err)) throw err;
-    console.error(`[BirrGate DB] MongoDB seed failed for "${key}":`, sanitizeDbError(err));
+    const code = getMongoErrorCode(err);
+    const detail = sanitizeDbError(err);
+    console.error(
+      `[BirrGate DB] MongoDB seed failed for "${key}" (db: "${collection.dbName}", code: ${code ?? 'none'}):`,
+      detail
+    );
     throw new DatabaseUnavailableError(
       'mongodb',
-      'Database initialization failed. Check MongoDB user write permissions.'
+      classifyMongoOperationError('initialization', err)
     );
   }
 }
@@ -357,11 +459,13 @@ async function writeMongoKv<T>(key: string, value: T): Promise<void> {
     );
   } catch (err) {
     if (isDatabaseUnavailableError(err)) throw err;
-    console.error(`[BirrGate DB] MongoDB write failed for "${key}":`, sanitizeDbError(err));
-    throw new DatabaseUnavailableError(
-      'mongodb',
-      'Database write failed. Please verify MongoDB connectivity and retry.'
+    const code = getMongoErrorCode(err);
+    const detail = sanitizeDbError(err);
+    console.error(
+      `[BirrGate DB] MongoDB write failed for "${key}" (db: "${collection.dbName}", code: ${code ?? 'none'}):`,
+      detail
     );
+    throw new DatabaseUnavailableError('mongodb', classifyMongoOperationError('write', err));
   }
 }
 

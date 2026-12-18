@@ -56,6 +56,7 @@ import {
 } from './server-gateway';
 import {
   classifyMongoConnectionError,
+  classifyMongoOperationError,
   closeMongoClientForTests,
   getPersistenceBackend,
   isDatabasePersistenceEnabled,
@@ -65,6 +66,7 @@ import {
   readKvJson,
   resolveMongoDbName,
   sanitizeDbError,
+  stripOuterQuotes,
 } from './db-persistence';
 
 function setupIsolatedDataDir(): string {
@@ -926,10 +928,38 @@ test('db-persistence validates KV keys and selects backend by env precedence', a
       resolveMongoDbName('mongodb+srv://u:p@cluster0.abc.mongodb.net/birrgate_prod', 'custom_db'),
       'custom_db'
     );
+    assert.equal(
+      resolveMongoDbName('mongodb+srv://u:p@cluster0.abc.mongodb.net/admin?retryWrites=true'),
+      'birrgate'
+    );
+    assert.equal(
+      resolveMongoDbName('mongodb+srv://u:p@cluster0.abc.mongodb.net/local?retryWrites=true'),
+      'birrgate'
+    );
+    assert.equal(
+      resolveMongoDbName('mongodb+srv://u:p@cluster0.abc.mongodb.net/birrgate_prod', '"custom_db"'),
+      'custom_db'
+    );
     assert.throws(
       () => resolveMongoDbName('mongodb://localhost:27017', 'bad/name'),
       /Invalid MONGODB_DB_NAME/
     );
+    assert.throws(
+      () => resolveMongoDbName('mongodb://localhost:27017', 'admin'),
+      /reserved system database/i
+    );
+    assert.throws(
+      () => resolveMongoDbName('mongodb://localhost:27017', '"config"'),
+      /reserved system database/i
+    );
+
+    // Stray leading/trailing quote stripping (including unbalanced trailing quotes)
+    assert.equal(
+      stripOuterQuotes('mongodb+srv://u:p@cluster0.abc.mongodb.net/birrgate?w=majority"'),
+      'mongodb+srv://u:p@cluster0.abc.mongodb.net/birrgate?w=majority'
+    );
+    assert.equal(stripOuterQuotes("  'birrgate'  "), 'birrgate');
+    assert.equal(stripOuterQuotes('"""'), '');
 
     // Credential sanitization
     const leaked = new Error(
@@ -953,8 +983,55 @@ test('db-persistence validates KV keys and selects backend by env precedence', a
       /hostname/i
     );
 
+    assert.match(
+      classifyMongoOperationError('initialization', Object.assign(new Error('not authorized on birrgate'), { code: 13 })),
+      /Read and write to any database/i
+    );
+    assert.match(
+      classifyMongoOperationError(
+        'initialization',
+        Object.assign(new Error('user is not allowed to do action [insert] on [admin.birrgate_kv]'), { code: 8000 })
+      ),
+      /Read and write to any database/i
+    );
+    assert.match(
+      classifyMongoOperationError(
+        'initialization',
+        Object.assign(new Error('No write concern mode named \'majority"\' found'), {
+          code: 79,
+          codeName: 'UnknownReplWriteConcern',
+        })
+      ),
+      /write concern/i
+    );
+    assert.match(
+      classifyMongoOperationError(
+        'write',
+        Object.assign(new Error('Invalid namespace specified'), { code: 73, codeName: 'InvalidNamespace' })
+      ),
+      /Invalid MongoDB database name/i
+    );
+    assert.match(
+      classifyMongoOperationError(
+        'read',
+        Object.assign(new Error('Authentication failed'), { code: 18, codeName: 'AuthenticationFailed' })
+      ),
+      /authentication failed/i
+    );
+    assert.match(
+      classifyMongoOperationError('write', Object.assign(new Error('transient internal failure'), { code: 91 })),
+      /MongoDB code 91/
+    );
+    assert.equal(
+      classifyMongoOperationError(
+        'initialization',
+        Object.assign(new Error('mongodb+srv://admin:TopSecret@host.mongodb.net/birrgate'), { code: 999 })
+      ).includes('TopSecret'),
+      false
+    );
+
     // Rejects invalid / placeholder MONGODB_URI cleanly without connecting (including quoted values)
-    process.env.MONGODB_URI = '"mongodb+srv://admin:<db_password>@cluster0.abc.mongodb.net/birrgate"';
+    process.env.MONGODB_URI = 'mongodb+srv://admin:<db_password>@cluster0.abc.mongodb.net/birrgate?w=majority"';
     await assert.rejects(() => readKvJson('auth_state'), /placeholder password/i);
     process.env.MONGODB_URI = '""';
     assert.notEqual(getPersistenceBackend(), 'mongodb');

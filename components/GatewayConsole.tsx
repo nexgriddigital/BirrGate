@@ -32,44 +32,15 @@ import type {
   WebhookLogRecord,
 } from '@/lib/types';
 
-const tabLoading = () => (
-  <div className="bg-white border border-slate-200 rounded-xl p-12 flex items-center justify-center">
-    <div className="w-6 h-6 rounded-full border-2 border-slate-200 border-t-emerald-700 animate-spin" />
-  </div>
-);
+import { OverviewView } from './OverviewView';
+import { ProjectsView } from './ProjectsView';
+import { TransactionsView } from './TransactionsView';
+import { AndroidVerifierView } from './AndroidVerifierView';
+import { ApiDocsView } from './ApiDocsView';
+import { SettingsView } from './SettingsView';
+import { CreateProjectModal } from './CreateProjectModal';
+import { CreatePaymentModal } from './CreatePaymentModal';
 
-const OverviewView = dynamic(
-  () => import('./OverviewView').then((m) => m.OverviewView),
-  { ssr: false, loading: tabLoading }
-);
-const ProjectsView = dynamic(
-  () => import('./ProjectsView').then((m) => m.ProjectsView),
-  { ssr: false, loading: tabLoading }
-);
-const TransactionsView = dynamic(
-  () => import('./TransactionsView').then((m) => m.TransactionsView),
-  { ssr: false, loading: tabLoading }
-);
-const AndroidVerifierView = dynamic(
-  () => import('./AndroidVerifierView').then((m) => m.AndroidVerifierView),
-  { ssr: false, loading: tabLoading }
-);
-const ApiDocsView = dynamic(
-  () => import('./ApiDocsView').then((m) => m.ApiDocsView),
-  { ssr: false, loading: tabLoading }
-);
-const SettingsView = dynamic(
-  () => import('./SettingsView').then((m) => m.SettingsView),
-  { ssr: false, loading: tabLoading }
-);
-const CreateProjectModal = dynamic(
-  () => import('./CreateProjectModal').then((m) => m.CreateProjectModal),
-  { ssr: false }
-);
-const CreatePaymentModal = dynamic(
-  () => import('./CreatePaymentModal').then((m) => m.CreatePaymentModal),
-  { ssr: false }
-);
 const AnimatedReceiptModal = dynamic(
   () => import('./AnimatedReceiptModal').then((m) => m.AnimatedReceiptModal),
   { ssr: false }
