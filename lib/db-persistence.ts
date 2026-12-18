@@ -1,4 +1,4 @@
-import { Pool, type PoolConfig } from 'pg';
+import type { Pool, PoolConfig } from 'pg';
 import type { Collection, Db, MongoClient } from 'mongodb';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -310,6 +310,33 @@ function isMongoDuplicateKeyError(err: unknown, depth = 0): boolean {
   return false;
 }
 
+function isMongoConnectionLostError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = String((err as { name?: unknown }).name || '');
+  const message = String((err as { message?: unknown }).message || '');
+  return (
+    /Mongo(NetworkError|NetworkTimeoutError|ServerSelectionError|TopologyClosedError|NotConnectedError|PoolClearedOnNetworkError|PoolClosedError)/i.test(
+      name
+    ) ||
+    /topology is closed|client must be connected|connection.*closed|pool.*closed|socket.*destroyed|ECONNRESET|ETIMEDOUT/i.test(
+      message
+    )
+  );
+}
+
+function resetMongoClientIfDisconnected(err: unknown): void {
+  if (!isMongoConnectionLostError(err)) return;
+  const previous = globalThis.__birrgateMongoClient;
+  globalThis.__birrgateMongoClient = undefined;
+  globalThis.__birrgateMongoDb = undefined;
+  globalThis.__birrgateMongoUri = undefined;
+  globalThis.__birrgateMongoDbName = undefined;
+  globalThis.__birrgateMongoInitPromise = undefined;
+  if (previous) {
+    void previous.close().catch(() => undefined);
+  }
+}
+
 async function getMongoDb(): Promise<Db> {
   if (getPersistenceBackend() !== 'mongodb') {
     throw new DatabaseUnavailableError('none', 'MongoDB persistence is not configured.');
@@ -353,12 +380,17 @@ async function getMongoDb(): Promise<Db> {
     globalThis.__birrgateMongoInitPromise = (async () => {
       const { MongoClient } = await import('mongodb');
       const client = new MongoClient(uri, {
-        maxPoolSize: 10,
+        maxPoolSize: 5,
         minPoolSize: 0,
+        maxIdleTimeMS: 60_000,
+        heartbeatFrequencyMS: 10_000,
         serverSelectionTimeoutMS: 10_000,
         connectTimeoutMS: 10_000,
         socketTimeoutMS: 30_000,
         retryWrites: true,
+      });
+      client.on('error', (err) => {
+        console.warn('[BirrGate DB] MongoDB client error:', sanitizeDbError(err));
       });
       try {
         await client.connect();
@@ -400,6 +432,7 @@ async function readMongoKv<T>(key: string): Promise<T | null> {
     if (!doc) return null;
     return parseSerializedKvValue<T>(doc.value);
   } catch (err) {
+    resetMongoClientIfDisconnected(err);
     if (isDatabaseUnavailableError(err)) throw err;
     const code = getMongoErrorCode(err);
     const detail = sanitizeDbError(err);
@@ -430,6 +463,7 @@ async function seedMongoKvIfAbsent<T>(key: string, initialValue: T): Promise<T> 
     });
     return initialValue;
   } catch (err) {
+    resetMongoClientIfDisconnected(err);
     if (isMongoDuplicateKeyError(err)) {
       const concurrent = await readMongoKv<T>(key);
       return concurrent ?? initialValue;
@@ -465,6 +499,7 @@ async function writeMongoKv<T>(key: string, value: T): Promise<void> {
       { upsert: true }
     );
   } catch (err) {
+    resetMongoClientIfDisconnected(err);
     if (isDatabaseUnavailableError(err)) throw err;
     const code = getMongoErrorCode(err);
     const detail = sanitizeDbError(err);
@@ -659,9 +694,10 @@ function shouldUseSsl(connectionString: string): boolean {
   );
 }
 
-function getPool(): Pool | null {
+async function getPool(): Promise<Pool | null> {
   if (getPersistenceBackend() !== 'postgres') return null;
   if (!globalThis.__birrgatePgPool) {
+    const { Pool: PgPool } = await import('pg');
     const connectionString = (process.env.DATABASE_URL || '').trim();
     const config: PoolConfig = {
       connectionString,
@@ -674,13 +710,17 @@ function getPool(): Pool | null {
         rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
       };
     }
-    globalThis.__birrgatePgPool = new Pool(config);
+    const pool = new PgPool(config);
+    pool.on('error', (err) => {
+      console.warn('[BirrGate DB] PostgreSQL idle pool error:', sanitizeDbError(err));
+    });
+    globalThis.__birrgatePgPool = pool;
   }
   return globalThis.__birrgatePgPool;
 }
 
 async function ensureSchema(): Promise<Pool | null> {
-  const pool = getPool();
+  const pool = await getPool();
   if (!pool) return null;
   if (!globalThis.__birrgatePgSchemaPromise) {
     globalThis.__birrgatePgSchemaPromise = pool

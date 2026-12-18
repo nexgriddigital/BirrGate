@@ -199,12 +199,15 @@ export async function isSafePublicHttpUrlResolved(rawUrl: string): Promise<boole
     if (net.isIP(host) !== 0) {
       return isSafePublicIpAddress(host);
     }
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const records = await Promise.race([
       dns.lookup(host, { all: true, verbatim: true }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('DNS lookup timeout')), 2500)
-      ),
-    ]);
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('DNS lookup timeout')), 2500);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
     if (!Array.isArray(records) || records.length === 0) return false;
     return records.every((record) => isSafePublicIpAddress(record.address));
   } catch {

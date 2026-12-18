@@ -20,7 +20,6 @@ const nextConfig: NextConfig = {
     ],
   },
   poweredByHeader: false,
-  output: 'standalone',
   serverExternalPackages: ['pg', 'pg-native', 'mongodb', 'firebase-admin', '@google-cloud/firestore'],
   experimental: {
     optimizePackageImports: ['lucide-react', 'motion'],
