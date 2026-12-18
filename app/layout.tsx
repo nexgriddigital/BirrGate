@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { DM_Sans, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
-import { AuthProvider } from '@/components/AuthProvider';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { OfflineIndicator } from '@/components/OfflineIndicator';
+import { ClientProviders } from '@/components/ClientProviders';
 
 const dmSans = DM_Sans({
   subsets: ['latin'],
@@ -72,12 +70,7 @@ export default function RootLayout({
       className={`scroll-smooth ${dmSans.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
       <body suppressHydrationWarning className="min-h-screen glass-canvas text-slate-900">
-        <ErrorBoundary>
-          <AuthProvider>
-            {children}
-            <OfflineIndicator />
-          </AuthProvider>
-        </ErrorBoundary>
+        <ClientProviders>{children}</ClientProviders>
       </body>
     </html>
   );

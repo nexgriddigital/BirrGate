@@ -67,7 +67,7 @@ export default function HostedTelebirrCheckoutPage({
 
 function CheckoutContent({ txRef }: { txRef: string }) {
   const searchParams = useSearchParams();
-  const sessionToken = searchParams.get('session');
+  const sessionToken = searchParams?.get('session');
 
   const [session, setSession] = useState<CheckoutSessionRecord | null>(null);
   const [source, setSource] = useState<'api' | 'firestore' | 'sandbox' | null>(
