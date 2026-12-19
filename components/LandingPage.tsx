@@ -350,8 +350,8 @@ export function LandingPage() {
         <EthiopiaBackdrop variant="landing" />
 
         {/* Top Navigation */}
-        <header className="sticky top-0 z-40 h-16 glass-dark-bar">
-          <div className="max-w-[1280px] h-full mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
+        <header className="sticky top-0 z-40 glass-dark-bar pt-[env(safe-area-inset-top)]">
+          <div className="max-w-[1280px] h-16 mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-8">
             <Link
               href="/"
               className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-md"
@@ -389,9 +389,10 @@ export function LandingPage() {
             <div className="flex items-center gap-2 shrink-0">
               <Link
                 href="/console"
-                className="inline-flex items-center justify-center px-4 py-2 min-h-[38px] text-sm font-medium text-white bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/35 glass-cta-emerald rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06131C]"
+                className="inline-flex items-center justify-center px-3.5 sm:px-4 py-2 min-h-[40px] sm:min-h-[38px] text-sm font-medium text-white bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/35 glass-cta-emerald rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06131C]"
               >
-                {user ? 'Open Console' : 'Merchant Sign In'}
+                <span className="sm:hidden">{user ? 'Console' : 'Sign In'}</span>
+                <span className="hidden sm:inline">{user ? 'Open Console' : 'Merchant Sign In'}</span>
               </Link>
               <button
                 type="button"
@@ -417,14 +418,14 @@ export function LandingPage() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.16, ease: 'easeOut' }}
-                className="md:hidden glass-dark-strong border-x-0 border-t-0 px-4 py-3 space-y-1"
+                className="md:hidden glass-dark-strong border-x-0 border-t-0 px-4 py-3 space-y-1 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain"
               >
                 {NAV_LINKS.map((item) => (
                   <a
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="block px-3 py-2.5 text-sm font-medium text-slate-100 hover:text-white hover:bg-white/10 rounded-lg"
+                    className="min-h-[44px] flex items-center px-3 py-2.5 text-sm font-medium text-slate-100 hover:text-white hover:bg-white/10 rounded-lg"
                   >
                     {item.label}
                   </a>
@@ -432,7 +433,7 @@ export function LandingPage() {
                 <Link
                   href="/mobile"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="block px-3 py-2.5 text-sm font-medium text-slate-100 hover:text-white hover:bg-white/10 rounded-lg"
+                  className="min-h-[44px] flex items-center px-3 py-2.5 text-sm font-medium text-slate-100 hover:text-white hover:bg-white/10 rounded-lg"
                 >
                   Mobile Companion
                 </Link>
@@ -443,41 +444,41 @@ export function LandingPage() {
 
         <main className="flex-1">
           {/* Section 1: Hero — frames the Ethiopia backdrop on the right while grounding copy in smoked glass */}
-          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 lg:pt-16 lg:pb-20">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-              <div className="lg:col-span-7 glass-dark rounded-2xl p-7 sm:p-10 lg:p-12 flex flex-col justify-center">
+          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10 sm:pt-10 sm:pb-14 lg:pt-16 lg:pb-20">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-stretch">
+              <div className="lg:col-span-7 glass-dark rounded-2xl p-5 sm:p-10 lg:p-12 flex flex-col justify-center">
                 <p className="text-sm font-medium text-emerald-300 tracking-[0.01em]">
                   Telebirr payment gateway · Addis Ababa
                 </p>
-                <h1 className="font-display text-[clamp(2.25rem,4vw,3.75rem)] font-bold tracking-tight leading-[1.06] text-balance text-white mt-4">
+                <h1 className="font-display text-[clamp(1.85rem,6.5vw,3.75rem)] font-bold tracking-tight leading-[1.08] sm:leading-[1.06] text-balance text-white mt-3.5 sm:mt-4">
                   Accept and verify Telebirr payments automatically.
                 </h1>
-                <p className="text-base sm:text-lg text-slate-200 leading-relaxed mt-5 max-w-xl tracking-[0.005em]">
+                <p className="text-[15px] sm:text-lg text-slate-200 leading-relaxed mt-4 sm:mt-5 max-w-xl tracking-[0.005em]">
                   Create hosted ETB checkout links from your console or REST API, and confirm transfers straight from incoming Telebirr SMS messages on your Android phone. Every payment settles directly into your own Telebirr account with zero custodial holding.
                 </p>
 
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 mt-8">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-x-6 gap-y-3 mt-6 sm:mt-8">
                   <Link
                     href="/console"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] text-sm font-medium text-white bg-emerald-600/95 hover:bg-emerald-500 border border-emerald-300/35 glass-cta-emerald rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06131C]"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[48px] sm:min-h-[44px] text-sm font-medium text-white bg-emerald-600/95 hover:bg-emerald-500 border border-emerald-300/35 glass-cta-emerald rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06131C]"
                   >
                     Open Merchant Console
                     <ArrowRight className="w-4 h-4" />
                   </Link>
                   <a
                     href="#developers"
-                    className="inline-flex items-center gap-1.5 py-2 text-sm font-medium text-slate-100 hover:text-white underline underline-offset-4 decoration-white/40 hover:decoration-emerald-300 transition-colors"
+                    className="inline-flex items-center justify-center sm:justify-start gap-1.5 py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-100 hover:text-white underline underline-offset-4 decoration-white/40 hover:decoration-emerald-300 transition-colors"
                   >
                     Read API example
                   </a>
                 </div>
 
-                <p className="text-xs text-slate-300 mt-7 leading-relaxed">
+                <p className="text-xs text-slate-300 mt-6 sm:mt-7 leading-relaxed">
                   Non-custodial verification software by {LEGAL_OPERATOR.organization} · Invite-only merchant access
                 </p>
               </div>
 
-              <div className="lg:col-span-5 flex flex-col justify-end min-h-[180px] lg:min-h-[420px]">
+              <div className="lg:col-span-5 flex flex-col justify-end min-h-0 lg:min-h-[420px]">
                 <div className="glass-dark rounded-2xl p-5 sm:p-6">
                   <p className="text-xs font-medium text-emerald-300">
                     Built for Ethiopian digital commerce
@@ -486,10 +487,10 @@ export function LandingPage() {
                     {HERO_HIGHLIGHTS.map((item) => (
                       <div
                         key={item.label}
-                        className="py-2.5 flex items-baseline justify-between gap-4"
+                        className="py-2.5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-0.5 sm:gap-4"
                       >
                         <dt className="text-slate-300 shrink-0">{item.label}</dt>
-                        <dd className="text-white font-medium text-right">
+                        <dd className="text-white font-medium text-left sm:text-right">
                           {item.value}
                         </dd>
                       </div>
@@ -500,7 +501,7 @@ export function LandingPage() {
             </div>
 
             {/* Full-width 4-column hairline specification strip in frosted glass */}
-            <dl className="mt-8 lg:mt-10 glass-dark rounded-2xl px-6 py-6 sm:px-8 grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-5 lg:gap-0 lg:divide-x lg:divide-white/15">
+            <dl className="mt-6 sm:mt-8 lg:mt-10 glass-dark rounded-2xl px-5 py-5 sm:px-8 sm:py-6 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-4 sm:gap-x-6 sm:gap-y-5 lg:gap-0 lg:divide-x lg:divide-white/15">
               {HERO_SPECS.map((spec, idx) => (
                 <div
                   key={spec.label}
@@ -1185,7 +1186,7 @@ export function LandingPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                       <button
                         type="submit"
-                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] text-sm font-medium text-slate-950 bg-white/95 hover:bg-white rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#06131C]"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[46px] sm:min-h-[44px] text-sm font-medium text-slate-950 bg-white/95 hover:bg-white rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#06131C]"
                       >
                         Prepare onboarding email
                         <ArrowRight className="w-4 h-4" />

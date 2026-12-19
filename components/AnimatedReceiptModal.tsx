@@ -125,7 +125,7 @@ function AnimatedReceiptDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center glass-overlay p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center glass-overlay p-2.5 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="animated-receipt-title"
@@ -133,34 +133,34 @@ function AnimatedReceiptDialog({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md my-auto flex flex-col items-center">
+      <div className="w-full max-w-md my-auto max-h-[94dvh] overflow-y-auto overscroll-contain flex flex-col items-center pb-[env(safe-area-inset-bottom)]">
         {/* Top Printer Slot Bar (Hidden on Print) */}
-        <div className="no-print w-full glass-dark-strong border-b-0 text-slate-100 rounded-t-2xl px-4 py-3 flex items-center justify-between shadow-md">
-          <div className="flex items-center gap-2.5">
+        <div className="no-print w-full glass-dark-strong border-b-0 text-slate-100 rounded-t-2xl px-4 py-2.5 sm:py-3 flex items-center justify-between shadow-md shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`w-2 h-2 rounded-full shrink-0 ${
                 animationComplete ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
               }`}
             />
-            <span className="text-xs font-mono tracking-wide text-slate-200">
+            <span className="text-xs font-mono tracking-wide text-slate-200 truncate">
               {animationComplete ? 'Receipt Issued' : 'Printing Verified Receipt...'}
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={handleReplay}
               aria-label="Replay receipt animation"
               title="Replay receipt animation"
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close receipt modal"
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+              className="min-h-[40px] min-w-[40px] -mr-1.5 inline-flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -179,7 +179,7 @@ function AnimatedReceiptDialog({
             animate={{ opacity: 1, y: 0, scaleY: 1 }}
             transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
             style={{ transformOrigin: 'top center' }}
-            className="bg-white/92 backdrop-blur-xl border-x border-b border-white/85 rounded-b-2xl shadow-xl p-5 sm:p-6 space-y-5"
+            className="bg-white/92 backdrop-blur-xl border-x border-b border-white/85 rounded-b-2xl shadow-xl p-4 sm:p-6 space-y-4 sm:space-y-5"
           >
             {/* Brand + Receipt Number Header */}
             <motion.div
@@ -352,7 +352,7 @@ function AnimatedReceiptDialog({
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-900 glass-btn rounded-xl shadow-xs transition-colors"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-900 glass-btn rounded-xl shadow-xs transition-colors"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print Again</span>
@@ -361,7 +361,7 @@ function AnimatedReceiptDialog({
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-900 glass-btn rounded-xl shadow-xs transition-colors"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-900 glass-btn rounded-xl shadow-xs transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download Receipt</span>
@@ -370,7 +370,7 @@ function AnimatedReceiptDialog({
             <button
               type="button"
               onClick={() => void handleShare()}
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-900 glass-btn rounded-xl shadow-xs transition-colors"
+              className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-900 glass-btn rounded-xl shadow-xs transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>{shareFeedback || 'Share'}</span>
@@ -380,7 +380,7 @@ function AnimatedReceiptDialog({
           <button
             type="button"
             onClick={onClose}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald rounded-xl shadow-sm transition-colors"
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald rounded-xl shadow-sm transition-colors"
           >
             <Check className="w-4 h-4" />
             <span>Done</span>

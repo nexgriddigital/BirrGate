@@ -561,8 +561,8 @@ function AuthenticatedMobileApp() {
     <div className="relative isolate min-h-screen bg-transparent text-slate-900 flex flex-col">
       <EthiopiaBackdrop variant="console" />
       {/* Compact Mobile Top App Bar (56px) */}
-      <header className="sticky top-0 z-30 h-14 glass-bar">
-        <div className="max-w-3xl mx-auto h-full px-4 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 glass-bar pt-[env(safe-area-inset-top)]">
+        <div className="max-w-3xl mx-auto h-14 px-3.5 sm:px-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg overflow-hidden border border-white/80 bg-white/95 p-1 shrink-0">
               <Image
@@ -597,7 +597,7 @@ function AuthenticatedMobileApp() {
             </button>
             <Link
               href="/console"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg whitespace-nowrap"
+              className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg whitespace-nowrap"
             >
               <span>Console</span>
               <ExternalLink className="w-3 h-3" />
@@ -607,14 +607,14 @@ function AuthenticatedMobileApp() {
       </header>
 
       {/* Scrollable Mobile Content Area */}
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 pt-4 pb-24 space-y-5">
+      <main className="flex-1 max-w-3xl w-full mx-auto px-3.5 sm:px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] space-y-5">
         {notice && (
           <div className="p-3.5 text-xs font-medium text-emerald-900 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-xl flex items-center justify-between gap-3">
-            <span>{notice}</span>
+            <span className="min-w-0 break-words">{notice}</span>
             <button
               type="button"
               onClick={() => setNotice(null)}
-              className="text-emerald-800 hover:underline shrink-0"
+              className="min-h-[36px] px-2 text-emerald-800 hover:underline shrink-0"
             >
               Dismiss
             </button>
@@ -635,7 +635,7 @@ function AuthenticatedMobileApp() {
                 id="mobile-companion-project"
                 value={activeProject?.id || ''}
                 onChange={(e) => setActiveProjectId(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-medium glass-input rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full min-h-[44px] px-3 py-2 text-xs font-medium glass-input rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -704,9 +704,9 @@ function AuthenticatedMobileApp() {
               <>
                 {/* Summary KPI Pair */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="glass-surface rounded-2xl p-4">
+                  <div className="glass-surface rounded-2xl p-3.5 sm:p-4 min-w-0">
                     <p className="text-xs text-slate-500">Settled Volume</p>
-                    <p className="mt-1.5 text-xl font-bold font-mono tabular-nums text-slate-900">
+                    <p className="mt-1.5 text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 break-words">
                       {formatEtb(settledEtb)}
                     </p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
@@ -716,10 +716,10 @@ function AuthenticatedMobileApp() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('verify')}
-                    className="glass-surface rounded-2xl p-4 text-left hover:border-emerald-300 transition-colors"
+                    className="glass-surface rounded-2xl p-3.5 sm:p-4 min-w-0 text-left hover:border-emerald-300 transition-colors"
                   >
                     <p className="text-xs text-slate-500">Awaiting SMS</p>
-                    <p className="mt-1.5 text-xl font-bold font-mono tabular-nums text-amber-700">
+                    <p className="mt-1.5 text-lg sm:text-xl font-bold font-mono tabular-nums text-amber-700">
                       {pendingSmsCount}
                     </p>
                     <p className="text-[11px] font-medium text-emerald-700 mt-0.5">
@@ -729,7 +729,7 @@ function AuthenticatedMobileApp() {
                 </div>
 
                 {/* Quick Payment Link Form */}
-                <section className="glass-surface rounded-2xl p-5 space-y-4">
+                <section className="glass-surface rounded-2xl p-4 sm:p-5 space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h1 className="text-base font-semibold text-slate-900">
@@ -898,7 +898,7 @@ function AuthenticatedMobileApp() {
               <section className="space-y-4">
                 <form
                   onSubmit={handleVerifySmsSubmit}
-                  className="glass-surface rounded-2xl p-5 space-y-4"
+                  className="glass-surface rounded-2xl p-4 sm:p-5 space-y-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -911,7 +911,7 @@ function AuthenticatedMobileApp() {
                       <button
                         type="button"
                         onClick={() => void handlePasteFromClipboard()}
-                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg"
+                        className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg"
                       >
                         <ClipboardPaste className="w-3.5 h-3.5" />
                         Paste
@@ -919,7 +919,7 @@ function AuthenticatedMobileApp() {
                       <button
                         type="button"
                         onClick={() => handleFillPendingOrder()}
-                        className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50/75 border border-emerald-200/80 hover:bg-emerald-100/85 rounded-lg"
+                        className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50/75 border border-emerald-200/80 hover:bg-emerald-100/85 rounded-lg"
                       >
                         Fill Pending
                       </button>
@@ -1078,7 +1078,7 @@ function AuthenticatedMobileApp() {
 
             {activeTab === 'orders' && (
               <section className="space-y-4">
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none -mx-3.5 px-3.5 sm:mx-0 sm:px-0 pb-1">
                   {(
                     [
                       { id: 'all', label: 'All' },
@@ -1092,7 +1092,7 @@ function AuthenticatedMobileApp() {
                       key={tab.id}
                       type="button"
                       onClick={() => setOrderFilter(tab.id)}
-                      className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-xl whitespace-nowrap shrink-0 transition-colors ${
+                      className={`min-h-[40px] px-3.5 py-1.5 text-xs font-medium rounded-xl whitespace-nowrap shrink-0 transition-colors ${
                         orderFilter === tab.id
                           ? 'bg-slate-900/80 text-white backdrop-blur-md border border-white/20 shadow-sm'
                           : 'glass-btn text-slate-700'
@@ -1279,7 +1279,7 @@ function AuthenticatedMobileApp() {
         aria-label="Mobile companion navigation"
         className="fixed bottom-0 left-0 right-0 z-40 glass-bar-bottom pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="max-w-3xl mx-auto grid grid-cols-4 h-14">
+        <div className="max-w-3xl mx-auto grid grid-cols-4 h-[60px] px-1">
           {(
             [
               { id: 'collect', label: 'Collect', icon: CreditCard },
@@ -1296,14 +1296,14 @@ function AuthenticatedMobileApp() {
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => setActiveTab(item.id)}
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center gap-0.5 transition-colors rounded-lg ${
                   isActive
                     ? 'text-emerald-700 font-semibold'
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
-                <Icon className="w-5 h-5" />
-                <span className="text-[10px] tracking-tight">{item.label}</span>
+                <Icon className="w-5 h-5 shrink-0" />
+                <span className="text-[11px] leading-tight tracking-tight truncate max-w-full px-0.5">{item.label}</span>
               </button>
             );
           })}

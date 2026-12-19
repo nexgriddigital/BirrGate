@@ -102,48 +102,48 @@ export function OverviewView({
 
       {/* 4-Column KPI Strip */}
       <section aria-label="Gateway summary metrics">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 glass-surface rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-300/55">
-          <div className="p-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 glass-surface rounded-xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-r lg:border-b-0 border-slate-300/55 min-w-0">
             <p className="text-xs font-medium text-slate-500">Settled Volume</p>
-            <p className="mt-2 text-2xl font-semibold text-slate-900 font-mono tabular-nums">
-              {formatEtb(settledEtb)} <span className="text-sm font-normal text-slate-500">ETB</span>
+            <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-semibold text-slate-900 font-mono tabular-nums break-words">
+              {formatEtb(settledEtb)} <span className="text-xs sm:text-sm font-normal text-slate-500">ETB</span>
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-[11px] sm:text-xs text-slate-500">
               Telebirr confirmed settlements
             </p>
           </div>
-          <div className="p-5">
+          <div className="p-4 sm:p-5 border-b lg:border-b-0 lg:border-r border-slate-300/55 min-w-0">
             <p className="text-xs font-medium text-slate-500">Confirmed Payments</p>
-            <p className="mt-2 text-2xl font-semibold text-slate-900 font-mono tabular-nums">
+            <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-semibold text-slate-900 font-mono tabular-nums">
               {paidTransactions.length}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-[11px] sm:text-xs text-slate-500">
               Out of {transactions.length} initialized links
             </p>
           </div>
-          <div className="p-5">
+          <div className="p-4 sm:p-5 border-r border-slate-300/55 min-w-0">
             <p className="text-xs font-medium text-slate-500">Awaiting SMS Check</p>
-            <p className="mt-2 text-2xl font-semibold text-amber-700 font-mono tabular-nums">
+            <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-semibold text-amber-700 font-mono tabular-nums">
               {pendingSmsCount}
             </p>
             <button
               type="button"
               onClick={() => onNavigateTab('android')}
-              className="mt-1 text-xs font-medium text-emerald-700 hover:underline"
+              className="mt-1 text-[11px] sm:text-xs font-medium text-emerald-700 hover:underline text-left"
             >
               Open Android Verifier
             </button>
           </div>
-          <div className="p-5">
+          <div className="p-4 sm:p-5 min-w-0">
             <p className="text-xs font-medium text-slate-500">Active Projects</p>
-            <p className="mt-2 text-2xl font-semibold text-slate-900 font-mono tabular-nums">
+            <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-semibold text-slate-900 font-mono tabular-nums">
               {activeProjectsCount}
             </p>
             {pendingApprovalCount > 0 ? (
               <button
                 type="button"
                 onClick={() => onNavigateTab('projects')}
-                className="mt-1 text-xs font-medium text-amber-700 hover:underline"
+                className="mt-1 text-[11px] sm:text-xs font-medium text-amber-700 hover:underline text-left"
               >
                 {pendingApprovalCount} pending approval · Review Pending
               </button>
@@ -151,7 +151,7 @@ export function OverviewView({
               <button
                 type="button"
                 onClick={() => onNavigateTab('projects')}
-                className="mt-1 text-xs font-medium text-emerald-700 hover:underline"
+                className="mt-1 text-[11px] sm:text-xs font-medium text-emerald-700 hover:underline text-left"
               >
                 Manage API Keys
               </button>
@@ -164,10 +164,10 @@ export function OverviewView({
       {activeProject ? (
         <section
           aria-label="Active project credentials"
-          className="glass-surface rounded-xl p-6"
+          className="glass-surface rounded-xl p-4 sm:p-6"
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-300/55">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500">
                 Active Project ·{' '}
                 {activeProject.environment === 'live' ? 'Live Production' : 'Test Sandbox'} ·{' '}
@@ -179,15 +179,15 @@ export function OverviewView({
                       ? 'Rejected'
                       : 'Paused'}
               </p>
-              <h2 className="text-lg font-semibold text-slate-900 mt-0.5">
+              <h2 className="text-lg font-semibold text-slate-900 mt-0.5 break-words">
                 {activeProject.name}
               </h2>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={() => onNavigateTab('projects')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
+                className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
               >
                 <KeyRound className="w-3.5 h-3.5" />
                 {activeProject.status === 'pending_approval'
@@ -197,7 +197,7 @@ export function OverviewView({
               <button
                 type="button"
                 onClick={() => onNavigateTab('android')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
+                className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 glass-btn rounded-lg transition-colors whitespace-nowrap"
               >
                 <Smartphone className="w-3.5 h-3.5" />
                 Android Pairing
@@ -308,7 +308,7 @@ export function OverviewView({
 
       {/* Recent Transactions Table */}
       <section className="glass-surface rounded-xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-300/55">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 sm:px-6 py-4 border-b border-slate-300/55">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               Recent Telebirr Payments
@@ -320,7 +320,7 @@ export function OverviewView({
           <button
             type="button"
             onClick={() => onNavigateTab('transactions')}
-            className="text-xs font-medium text-emerald-700 hover:underline whitespace-nowrap"
+            className="text-xs font-medium text-emerald-700 hover:underline whitespace-nowrap self-start sm:self-auto"
           >
             View all transactions
           </button>

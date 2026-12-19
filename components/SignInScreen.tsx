@@ -36,7 +36,7 @@ export function SignInScreen() {
   const errorMessage = localError || authError;
 
   return (
-    <div className="relative isolate min-h-screen text-slate-100 flex flex-col justify-between p-4 sm:p-8">
+    <div className="relative isolate min-h-screen text-slate-100 flex flex-col justify-between px-4 sm:px-8 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] sm:py-8">
       <EthiopiaBackdrop variant="auth" />
       <div className="max-w-md w-full mx-auto my-auto space-y-6">
         <div className="space-y-4">
@@ -69,7 +69,7 @@ export function SignInScreen() {
           </Link>
         </div>
 
-        <div className="glass-dark-strong rounded-2xl p-6 sm:p-7 space-y-6">
+        <div className="glass-dark-strong rounded-2xl p-5 sm:p-7 space-y-5 sm:space-y-6">
           <div className="space-y-1.5">
             <h2 className="text-xl font-semibold tracking-tight text-white">
               Sign in to continue
@@ -117,13 +117,13 @@ export function SignInScreen() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full pl-3.5 pr-10 py-2.5 text-sm glass-dark-input rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/70 focus:border-emerald-400/70"
+                  className="w-full pl-3.5 pr-12 py-2.5 min-h-[46px] text-base sm:text-sm glass-dark-input rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/70 focus:border-emerald-400/70"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-300 hover:text-white rounded-md"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-md"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -146,7 +146,7 @@ export function SignInScreen() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-emerald-600/95 hover:bg-emerald-500 border border-emerald-300/35 glass-cta-emerald disabled:opacity-60 rounded-lg transition-colors"
+              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-emerald-600/95 hover:bg-emerald-500 border border-emerald-300/35 glass-cta-emerald disabled:opacity-60 rounded-lg transition-colors"
             >
               <Lock className="w-4 h-4" />
               {submitting ? 'Verifying credentials...' : 'Sign In'}

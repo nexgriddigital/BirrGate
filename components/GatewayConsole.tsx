@@ -660,9 +660,9 @@ function AuthenticatedConsole() {
     <div className="relative isolate min-h-screen flex flex-col bg-transparent text-slate-900">
       <EthiopiaBackdrop variant="console" />
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 glass-bar">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-3 xl:gap-8">
-          <div className="flex items-center gap-3 sm:gap-5 xl:gap-7 min-w-0 flex-1">
+      <header className="sticky top-0 z-30 glass-bar pt-[env(safe-area-inset-top)]">
+        <div className="max-w-[1320px] mx-auto px-3 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-2 xl:gap-8">
+          <div className="flex items-center gap-2 sm:gap-5 xl:gap-7 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -763,9 +763,9 @@ function AuthenticatedConsole() {
       {/* Workspace & Active Project Context Sub-Bar */}
       {!loadingWorkspace && (
         <div className="glass-subbar">
-          <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="max-w-[1320px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-2 text-slate-600 min-w-0">
-              <span className="font-medium text-slate-900 truncate max-w-[220px]">
+              <span className="font-medium text-slate-900 truncate max-w-[200px] sm:max-w-[220px]">
                 {orgDisplayName}
               </span>
               {activeProject && (
@@ -789,10 +789,10 @@ function AuthenticatedConsole() {
             </div>
 
             {projects.length > 0 && (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
                 <label
                   htmlFor="topnav-project-select"
-                  className="text-slate-500 whitespace-nowrap"
+                  className="text-slate-500 whitespace-nowrap shrink-0"
                 >
                   Active Project
                 </label>
@@ -801,7 +801,7 @@ function AuthenticatedConsole() {
                   aria-label="Active Project"
                   value={activeProject?.id || ''}
                   onChange={(e) => setActiveProjectId(e.target.value)}
-                  className="max-w-[240px] px-2.5 py-1 text-xs font-medium glass-input rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="flex-1 sm:flex-initial min-w-0 sm:max-w-[240px] min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 text-xs font-medium glass-input rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -830,7 +830,7 @@ function AuthenticatedConsole() {
             className="fixed inset-0 glass-overlay"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 w-72 max-w-full glass-modal border-y-0 border-l-0 h-full p-5 flex flex-col justify-between overflow-y-auto">
+          <div className="relative z-10 w-[min(86vw,300px)] glass-modal border-y-0 border-l-0 h-full px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] flex flex-col justify-between overflow-y-auto overscroll-contain">
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
@@ -850,9 +850,9 @@ function AuthenticatedConsole() {
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Close navigation menu"
-                  className="p-2 text-slate-500 hover:text-slate-900 rounded-lg"
+                  className="min-h-[44px] min-w-[44px] -mr-2 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-white/60"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-5 h-5" />
                 </button>
               </div>
 
@@ -952,14 +952,14 @@ function AuthenticatedConsole() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 pb-24 md:pb-8 max-w-[1320px] w-full mx-auto">
+      <main className="flex-1 px-3.5 sm:px-6 lg:px-8 pt-5 md:pt-8 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-8 max-w-[1320px] w-full mx-auto">
         {workspaceNotice && (
-          <div className="mb-6 p-3.5 text-xs font-medium text-emerald-900 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-xl flex items-center justify-between gap-4">
-            <span>{workspaceNotice}</span>
+          <div className="mb-5 p-3.5 text-xs font-medium text-emerald-900 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-xl flex items-center justify-between gap-3">
+            <span className="min-w-0 break-words">{workspaceNotice}</span>
             <button
               type="button"
               onClick={() => setWorkspaceNotice(null)}
-              className="text-emerald-800 hover:underline shrink-0"
+              className="min-h-[36px] px-2 text-emerald-800 hover:underline shrink-0"
             >
               Dismiss
             </button>
@@ -1059,7 +1059,7 @@ function AuthenticatedConsole() {
         aria-label="Mobile bottom tabs"
         className="md:hidden fixed inset-x-0 bottom-0 z-30 glass-bar-bottom pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-5 h-14">
+        <div className="grid grid-cols-5 h-[60px] px-1">
           {(
             [
               { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -1077,14 +1077,14 @@ function AuthenticatedConsole() {
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => setActiveTab(item.id)}
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+                className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-medium transition-colors rounded-lg ${
                   isActive
                     ? 'text-emerald-700'
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                <Icon className="w-[18px] h-[18px] shrink-0" />
+                <span className="truncate max-w-full px-0.5">{item.label}</span>
               </button>
             );
           })}

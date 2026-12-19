@@ -1029,12 +1029,96 @@ export function SettingsView({
               </div>
             </form>
 
-            {/* User Directory Table */}
+            {/* User Directory Table / Mobile Cards */}
             <div className="border border-slate-200 rounded-xl overflow-hidden">
               {loadingUsers ? (
                 <p className="p-6 text-xs text-slate-500">Loading provisioned accounts...</p>
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                  {/* Mobile stacked user cards */}
+                  <div className="md:hidden divide-y divide-slate-300/55">
+                    {users.map((u) => {
+                      const isRowMaster = u.role === 'master';
+                      return (
+                        <div key={u.id} className="p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-900 truncate">
+                                {u.name}
+                              </p>
+                              <p className="text-xs font-mono text-slate-600 truncate mt-0.5">
+                                {u.username}
+                              </p>
+                              <p className="text-xs text-slate-500 truncate mt-0.5">
+                                {u.organization} · {formatRoleLabel(u.role)}
+                              </p>
+                            </div>
+                            <span
+                              className={`text-xs shrink-0 ${
+                                u.status === 'active'
+                                  ? 'text-emerald-700 font-medium'
+                                  : 'text-rose-700 font-medium'
+                              }`}
+                            >
+                              {u.status === 'active' ? 'Active' : 'Disabled'}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            {isRowMaster ? (
+                              <span className="text-xs text-slate-400">
+                                Protected Master
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyUserId === u.id}
+                                  onClick={() => void handleToggleUserStatus(u)}
+                                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-medium text-slate-700 glass-btn rounded-lg"
+                                >
+                                  {u.status === 'active' ? (
+                                    <>
+                                      <UserX className="w-3.5 h-3.5 text-amber-700" />
+                                      Disable
+                                    </>
+                                  ) : (
+                                    <>
+                                      <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
+                                      Activate
+                                    </>
+                                  )}
+                                </button>
+
+                                {confirmDeleteUserId === u.id ? (
+                                  <button
+                                    type="button"
+                                    disabled={busyUserId === u.id}
+                                    onClick={() => void handleDeleteUser(u.id)}
+                                    className="flex-1 min-h-[42px] px-3 text-xs font-medium text-white bg-rose-700 hover:bg-rose-800 rounded-lg"
+                                  >
+                                    Confirm Remove
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete ${u.username}`}
+                                    onClick={() => setConfirmDeleteUserId(u.id)}
+                                    className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center text-slate-500 hover:text-rose-700 glass-subtle rounded-lg"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop user table */}
+                  <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-300/55 bg-white/45 text-xs font-medium text-slate-500">
@@ -1127,7 +1211,8 @@ export function SettingsView({
                       })}
                     </tbody>
                   </table>
-                </div>
+                  </div>
+                </>
               )}
             </div>
           </div>

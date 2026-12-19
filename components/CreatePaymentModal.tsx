@@ -108,7 +108,7 @@ export function CreatePaymentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center glass-overlay p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center glass-overlay p-0 sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-payment-title"
@@ -116,9 +116,9 @@ export function CreatePaymentModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md my-auto glass-modal rounded-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-300/60">
-          <div>
+      <div className="w-full max-w-md sm:my-auto glass-modal rounded-t-3xl sm:rounded-2xl max-h-[92dvh] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-300/60 shrink-0">
+          <div className="min-w-0 pr-2">
             <h2 id="create-payment-title" className="text-base font-semibold text-slate-900">
               Create Telebirr Payment Link
             </h2>
@@ -130,13 +130,13 @@ export function CreatePaymentModal({
             type="button"
             onClick={onClose}
             aria-label="Close create payment link dialog"
-            className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-white/60 transition-colors"
+            className="min-h-[44px] min-w-[44px] -mr-2 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-white/60 transition-colors shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5 sm:w-4 sm:h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 overflow-y-auto overscroll-contain">
           {error && (
             <div
               role="alert"
@@ -240,18 +240,18 @@ export function CreatePaymentModal({
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-300/60">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-300/60">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 glass-btn rounded-lg transition-colors"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm font-medium text-slate-700 glass-btn rounded-lg transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || !isSelectedActive}
-              className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
               {submitting ? 'Creating Link...' : 'Create Payment Link'}
             </button>

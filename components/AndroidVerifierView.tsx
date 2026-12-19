@@ -250,10 +250,10 @@ val request = Request.Builder()
 
       {/* Live Pending Submissions Banner */}
       {pendingOrders.length > 0 && (
-        <section className="bg-amber-50/70 border border-amber-200/90 rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between gap-3">
+        <section className="bg-amber-50/70 border border-amber-200/90 rounded-xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3">
             <div className="flex items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5">
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
               </span>
@@ -293,15 +293,15 @@ val request = Request.Builder()
                   </code>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="font-mono text-[11px] text-slate-400 truncate">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="font-mono text-[11px] text-slate-400 truncate max-w-full">
                     {p.txRef}
                   </span>
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleFastVerify(p)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-md transition-colors shrink-0"
+                    className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-md transition-colors shrink-0"
                   >
                     <Check className="w-3.5 h-3.5" />
                     Verify &amp; Confirm SMS
@@ -317,7 +317,7 @@ val request = Request.Builder()
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 glass-surface rounded-xl p-6 space-y-5"
+          className="lg:col-span-7 glass-surface rounded-xl p-4 sm:p-6 space-y-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -331,7 +331,7 @@ val request = Request.Builder()
                 type="button"
                 disabled={transactions.length === 0}
                 onClick={() => loadSample('match')}
-                className="px-2.5 py-1 text-xs font-medium text-slate-700 glass-btn disabled:opacity-50 rounded-md transition-colors"
+                className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 text-xs font-medium text-slate-700 glass-btn disabled:opacity-50 rounded-md transition-colors"
               >
                 Fill From Pending Order
               </button>
@@ -339,14 +339,14 @@ val request = Request.Builder()
                 type="button"
                 disabled={transactions.length === 0}
                 onClick={() => loadSample('mismatch')}
-                className="px-2.5 py-1 text-xs font-medium text-slate-700 glass-btn disabled:opacity-50 rounded-md transition-colors"
+                className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 text-xs font-medium text-slate-700 glass-btn disabled:opacity-50 rounded-md transition-colors"
               >
                 Test Amount Mismatch
               </button>
               <button
                 type="button"
                 onClick={() => loadSample('unknown')}
-                className="px-2.5 py-1 text-xs font-medium text-slate-700 glass-btn rounded-md transition-colors"
+                className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 text-xs font-medium text-slate-700 glass-btn rounded-md transition-colors"
               >
                 Test Unknown Ref
               </button>

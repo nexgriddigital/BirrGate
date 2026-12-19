@@ -177,9 +177,9 @@ export function ProjectsView({
         <div
           role="region"
           aria-label="Newly generated secret API key"
-          className="bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-xl p-5 space-y-3"
+          className="bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-xl p-4 sm:p-5 space-y-3"
         >
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-4">
             <div>
               <h2 className="text-sm font-semibold text-emerald-950">
                 Save your Secret API Key now
@@ -191,12 +191,12 @@ export function ProjectsView({
             <button
               type="button"
               onClick={onDismissRevealedSecret}
-              className="text-xs font-medium text-emerald-900 hover:underline whitespace-nowrap"
+              className="min-h-[36px] self-start text-xs font-medium text-emerald-900 hover:underline whitespace-nowrap"
             >
               I saved it
             </button>
           </div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/75 border border-emerald-200/80 rounded-lg px-4 py-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/75 border border-emerald-200/80 rounded-lg px-3.5 sm:px-4 py-2.5">
             <code className="text-xs font-mono text-slate-900 break-all">
               {validRevealedSecret.secretKey}
             </code>
@@ -206,7 +206,7 @@ export function ProjectsView({
                 onClick={() =>
                   void copyValue('revealed-secret', validRevealedSecret.secretKey)
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-md whitespace-nowrap"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-md whitespace-nowrap"
               >
                 {copiedKey === 'revealed-secret' ? (
                   <>
@@ -234,7 +234,7 @@ export function ProjectsView({
                   ].join('\n');
                   void copyValue('revealed-env', envBlock);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-md whitespace-nowrap"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-md whitespace-nowrap"
               >
                 {copiedKey === 'revealed-env' ? (
                   <>
@@ -740,50 +740,52 @@ export function ProjectsView({
                         )}
                       </div>
                       {editingWebhookId === proj.id && onUpdateWebhook ? (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center gap-1.5">
+                        <div className="space-y-2">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-1.5">
                             <input
                               type="url"
                               value={webhookInput}
                               onChange={(e) => setWebhookInput(e.target.value)}
                               placeholder="https://your-app.com/api/payments/webhook"
-                              className="flex-1 min-w-0 px-2.5 py-1 text-xs font-mono glass-input rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                              className="flex-1 min-w-0 min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 text-xs font-mono glass-input rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
                             />
-                            <button
-                              type="button"
-                              disabled={busyId === proj.id}
-                              onClick={async () => {
-                                setBusyId(proj.id);
-                                setWebhookError(null);
-                                try {
-                                  await onUpdateWebhook(proj, {
-                                    webhookUrl: webhookInput.trim(),
-                                  });
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={busyId === proj.id}
+                                onClick={async () => {
+                                  setBusyId(proj.id);
+                                  setWebhookError(null);
+                                  try {
+                                    await onUpdateWebhook(proj, {
+                                      webhookUrl: webhookInput.trim(),
+                                    });
+                                    setEditingWebhookId(null);
+                                  } catch (err) {
+                                    setWebhookError(
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Invalid webhook URL.'
+                                    );
+                                  } finally {
+                                    setBusyId(null);
+                                  }
+                                }}
+                                className="flex-1 sm:flex-initial min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-md shrink-0"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
                                   setEditingWebhookId(null);
-                                } catch (err) {
-                                  setWebhookError(
-                                    err instanceof Error
-                                      ? err.message
-                                      : 'Invalid webhook URL.'
-                                  );
-                                } finally {
-                                  setBusyId(null);
-                                }
-                              }}
-                              className="px-2.5 py-1 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-md shrink-0"
-                            >
-                              Save
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingWebhookId(null);
-                                setWebhookError(null);
-                              }}
-                              className="px-2 py-1 text-xs text-slate-600 hover:bg-white/60 rounded-md shrink-0"
-                            >
-                              Cancel
-                            </button>
+                                  setWebhookError(null);
+                                }}
+                                className="flex-1 sm:flex-initial min-h-[40px] sm:min-h-0 px-3 sm:px-2 py-1.5 sm:py-1 text-xs text-slate-600 glass-btn sm:bg-transparent sm:border-transparent sm:shadow-none hover:bg-white/60 rounded-md shrink-0"
+                              >
+                                Cancel
+                              </button>
+                            </div>
                           </div>
                           {webhookError && (
                             <p className="text-[11px] text-rose-700">{webhookError}</p>

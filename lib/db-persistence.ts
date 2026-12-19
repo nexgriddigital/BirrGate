@@ -20,6 +20,7 @@ const INVALID_MONGO_DB_NAME_PATTERN = /[/\\.\s"$*<>:|?]/;
 const MAX_FIRESTORE_VALUE_BYTES = 950_000;
 const MAX_MONGODB_VALUE_BYTES = 15_000_000;
 const PERMISSION_COOLDOWN_MS = 15_000;
+const IDLE_CONNECTION_TIMEOUT_MS = 15 * 60 * 1000;
 
 export class DatabaseUnavailableError extends Error {
   readonly code = 'DATABASE_UNAVAILABLE';
@@ -382,7 +383,7 @@ async function getMongoDb(): Promise<Db> {
       const client = new MongoClient(uri, {
         maxPoolSize: 5,
         minPoolSize: 0,
-        maxIdleTimeMS: 60_000,
+        maxIdleTimeMS: IDLE_CONNECTION_TIMEOUT_MS,
         heartbeatFrequencyMS: 10_000,
         serverSelectionTimeoutMS: 10_000,
         connectTimeoutMS: 10_000,
@@ -702,7 +703,7 @@ async function getPool(): Promise<Pool | null> {
     const config: PoolConfig = {
       connectionString,
       max: 5,
-      idleTimeoutMillis: 30_000,
+      idleTimeoutMillis: IDLE_CONNECTION_TIMEOUT_MS,
       connectionTimeoutMillis: 10_000,
     };
     if (shouldUseSsl(connectionString)) {
