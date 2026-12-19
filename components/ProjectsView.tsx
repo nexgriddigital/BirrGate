@@ -800,26 +800,17 @@ export function ProjectsView({
                   </div>
                 )}
 
-                {isPending &&
-                  proj.allowedDeviceIds &&
-                  proj.allowedDeviceIds.length > 0 && (
-                    <div className="mt-4 pt-3 border-t border-slate-100 text-xs flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600">
-                      <span className="inline-flex items-center gap-1 text-slate-500">
-                        <Smartphone className="w-3 h-3" />
-                        Requested Android Device IDs:
-                      </span>
-                      <code className="font-mono text-slate-800 break-all">
-                        {proj.allowedDeviceIds.join(', ')}
-                      </code>
-                    </div>
-                  )}
-
-                {!isLocked && (
+                {!isRejected && (
                   <div className="mt-4 pt-4 border-t border-slate-100 text-xs">
                     <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="text-slate-500 inline-flex items-center gap-1">
-                        <Smartphone className="w-3 h-3" />
-                        Authorized Android Device IDs
+                      <span className="text-slate-500 inline-flex items-center gap-1 flex-wrap">
+                        <Smartphone className="w-3 h-3 shrink-0" />
+                        <span>Authorized Android Device IDs</span>
+                        {isPending && (
+                          <span className="text-[10px] text-slate-400">
+                            (editable while pending)
+                          </span>
+                        )}
                       </span>
                       {onUpdateDeviceIds && editingDevicesId !== proj.id && (
                         <button
@@ -831,7 +822,7 @@ export function ProjectsView({
                             );
                             setDevicesError(null);
                           }}
-                          className="text-[11px] font-medium text-emerald-700 hover:underline whitespace-nowrap"
+                          className="min-h-[40px] sm:min-h-0 px-2 sm:px-0 inline-flex items-center text-[11px] font-medium text-emerald-700 hover:underline whitespace-nowrap"
                         >
                           {proj.allowedDeviceIds &&
                           proj.allowedDeviceIds.length > 0
@@ -841,17 +832,17 @@ export function ProjectsView({
                       )}
                     </div>
                     {editingDevicesId === proj.id && onUpdateDeviceIds ? (
-                      <div className="space-y-1.5">
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-1.5">
+                      <div className="space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-1.5">
                           <input
                             type="text"
                             aria-label={`Authorized Android Device IDs for ${proj.name}`}
                             value={devicesInput}
                             onChange={(e) => setDevicesInput(e.target.value)}
                             placeholder="bg-dev-9f4a2c18, android-id-7b3e1d"
-                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono glass-input rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                            className="flex-1 min-w-0 min-h-[40px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 text-xs font-mono glass-input rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
                           />
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-2 sm:gap-1.5 shrink-0">
                             <button
                               type="button"
                               disabled={busyId === proj.id}
@@ -875,7 +866,7 @@ export function ProjectsView({
                                   setBusyId(null);
                                 }
                               }}
-                              className="px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-md shrink-0"
+                              className="flex-1 sm:flex-initial min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-md shrink-0"
                             >
                               Save
                             </button>
@@ -885,7 +876,7 @@ export function ProjectsView({
                                 setEditingDevicesId(null);
                                 setDevicesError(null);
                               }}
-                              className="px-2 py-1.5 text-xs text-slate-600 hover:bg-white/60 rounded-md shrink-0"
+                              className="flex-1 sm:flex-initial min-h-[40px] sm:min-h-0 px-3 sm:px-2 py-2 sm:py-1.5 text-xs text-slate-600 hover:bg-white/60 rounded-md shrink-0"
                             >
                               Cancel
                             </button>
@@ -926,7 +917,7 @@ export function ProjectsView({
                                     devId
                                   )
                                 }
-                                className="p-0.5 text-slate-400 hover:text-slate-900 shrink-0"
+                                className="p-1 sm:p-0.5 text-slate-400 hover:text-slate-900 shrink-0"
                               >
                                 {copiedKey === `${proj.id}-dev-${idx}` ? (
                                   <Check className="w-3 h-3 text-emerald-700" />

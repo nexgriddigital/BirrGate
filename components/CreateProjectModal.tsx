@@ -263,7 +263,7 @@ export function CreateProjectModal({
               className="w-full px-3 py-2 text-sm font-mono glass-input rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
             />
             <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-              Comma-separated unique IDs (8–80 chars) from your SMS verifier APK. Do not use generic phone models like Pixel or Samsung.
+              Leave blank for now or add comma-separated unique IDs (8–80 chars) from your SMS verifier APK. You can add, edit, or clear these anytime later in Projects &amp; Keys. Do not use generic phone models like Pixel or Samsung.
             </p>
           </div>
 
