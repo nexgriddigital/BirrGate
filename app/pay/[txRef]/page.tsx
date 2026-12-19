@@ -4,6 +4,7 @@ import React, { Suspense, use, useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -377,54 +378,131 @@ function CheckoutContent({ txRef }: { txRef: string }) {
             </Link>
           </div>
         ) : (
-          <div className="glass-surface-strong rounded-2xl overflow-hidden">
-            {/* Merchant & Amount Header */}
-            <div className="p-5 sm:p-6 border-b border-slate-300/60 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-                <span className="font-medium text-slate-700 truncate">
-                  {session.projectName}
-                </span>
-                <span className="shrink-0">
-                  {session.environment === 'live' ? 'Live Telebirr' : 'Test Sandbox'}
-                </span>
+          <div className="glass-surface-strong mobile-card-shadow rounded-3xl overflow-hidden">
+            {/* Merchant & Amount Header with Ambient Glow */}
+            <div className="relative overflow-hidden p-6 border-b border-slate-300/50 space-y-4">
+              <div
+                aria-hidden="true"
+                className="mobile-emerald-glow absolute -top-12 -right-12 w-40 h-40 rounded-full"
+              />
+              <div className="relative space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-900/60">
+                  <span className="font-semibold text-slate-900/85 truncate">
+                    {session.projectName}
+                  </span>
+                  <span className="mobile-accent-tint px-2 py-0.5 rounded-full text-[11px] font-medium text-emerald-800 shrink-0">
+                    {session.environment === 'live' ? 'Live' : 'Sandbox'}
+                  </span>
+                </div>
+                <p className="text-3xl font-bold text-slate-900 font-mono tabular-nums tracking-tight break-words">
+                  {formatEtb(session.amount)}{' '}
+                  <span className="text-sm font-semibold text-slate-900/50">ETB</span>
+                </p>
+                {session.description && (
+                  <p className="text-xs text-slate-900/65">{session.description}</p>
+                )}
               </div>
-              <p className="text-2xl sm:text-3xl font-bold text-slate-900 font-mono tabular-nums break-words">
-                {formatEtb(session.amount)}{' '}
-                <span className="text-base font-medium text-slate-500">ETB</span>
-              </p>
-              {session.description && (
-                <p className="text-xs text-slate-600">{session.description}</p>
-              )}
-              <p className="text-[11px] font-mono text-slate-400 break-all">
-                Ref: {session.txRef}
-              </p>
+
+              {/* Visual 3-Step Order Progress Timeline */}
+              {(() => {
+                const activeStep =
+                  session.status === 'paid'
+                    ? 3
+                    : session.status === 'submitted_for_confirmation' ||
+                        session.status === 'amount_mismatch'
+                      ? 2
+                      : 1;
+                const steps = [
+                  { n: 1, label: 'Send ETB' },
+                  { n: 2, label: 'Submit Ref' },
+                  { n: 3, label: 'Verified' },
+                ];
+                return (
+                  <ol
+                    aria-label="Payment progress"
+                    className="relative grid grid-cols-3 gap-2 pt-1"
+                  >
+                    {steps.map((step) => {
+                      const done = activeStep > step.n || session.status === 'paid';
+                      const current = activeStep === step.n && session.status !== 'paid';
+                      return (
+                        <li key={step.n} className="space-y-1.5">
+                          <div
+                            className={`h-1.5 rounded-full transition-colors ${
+                              done
+                                ? 'bg-emerald-600'
+                                : current
+                                  ? session.status === 'amount_mismatch'
+                                    ? 'bg-rose-500'
+                                    : 'bg-amber-500'
+                                  : 'bg-slate-900/10'
+                            }`}
+                          />
+                          <p
+                            className={`text-[11px] font-medium truncate ${
+                              done
+                                ? 'text-emerald-800'
+                                : current
+                                  ? 'text-slate-900 font-semibold'
+                                  : 'text-slate-900/45'
+                            }`}
+                          >
+                            {step.n}. {step.label}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                );
+              })()}
             </div>
 
             {/* State-Driven Body */}
             {session.status === 'paid' ? (
-              <div className="p-6 space-y-4">
-                <div className="flex items-center gap-3 text-emerald-800">
-                  <CheckCircle2 className="w-6 h-6 shrink-0" />
-                  <div>
-                    <h1 className="text-base font-semibold text-slate-900">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+                className="p-6 space-y-5"
+              >
+                <div className="flex flex-col items-center text-center gap-3 py-2">
+                  <div className="relative">
+                    <div
+                      aria-hidden="true"
+                      className="mobile-emerald-glow absolute -inset-4 rounded-full"
+                    />
+                    <div className="relative w-14 h-14 rounded-2xl bg-emerald-600/12 border border-emerald-500/25 flex items-center justify-center text-emerald-700">
+                      <CheckCircle2 className="w-7 h-7" />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <h1 className="text-lg font-semibold text-slate-900">
                       Telebirr Payment Confirmed
                     </h1>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-slate-900/65">
                       Amount and reference verified via Android Telebirr SMS.
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 glass-subtle rounded-lg space-y-2 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Telebirr Reference</span>
+                <div className="p-4 glass-subtle rounded-2xl space-y-2.5 text-xs">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-900/60">Telebirr Reference</span>
                     <span className="font-mono font-semibold text-slate-900">
                       {session.telebirrRefNumber}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Paid To</span>
-                    <span className="text-slate-900">{session.merchantTelebirrName}</span>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-900/60">Paid To</span>
+                    <span className="font-medium text-slate-900 text-right">
+                      {session.merchantTelebirrName}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3 pt-2 border-t border-slate-300/40">
+                    <span className="text-slate-900/60">Order Ref</span>
+                    <span className="font-mono text-[11px] text-slate-900/75 break-all text-right">
+                      {session.txRef}
+                    </span>
                   </div>
                 </div>
 
@@ -433,13 +511,13 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                   return safeReturn ? (
                     <a
                       href={safeReturn}
-                      className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald rounded-lg transition-colors"
+                      className="w-full min-h-[50px] inline-flex items-center justify-center px-5 py-3 text-sm font-semibold text-white mobile-cta-emerald rounded-2xl transition-all"
                     >
                       Continue to Merchant
                     </a>
                   ) : null;
                 })()}
-              </div>
+              </motion.div>
             ) : session.status === 'amount_mismatch' ? (
               <div className="p-6 space-y-4">
                 <div className="flex items-start gap-3 text-rose-800">
@@ -612,7 +690,7 @@ function CheckoutContent({ txRef }: { txRef: string }) {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full min-h-[48px] py-2.5 px-4 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 glass-cta-emerald disabled:opacity-60 rounded-lg transition-colors"
+                    className="w-full min-h-[52px] py-3 px-5 text-sm font-semibold text-white mobile-cta-emerald disabled:opacity-60 rounded-2xl transition-all"
                   >
                     {submitting ? 'Submitting Reference...' : 'Confirm I Have Paid'}
                   </button>

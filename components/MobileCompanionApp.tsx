@@ -8,18 +8,23 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   Check,
+  CheckCircle2,
+  ChevronRight,
   ClipboardPaste,
   Copy,
   CreditCard,
   ExternalLink,
   FileText,
+  Inbox,
   LogOut,
+  MessageSquareText,
   PlusCircle,
   Receipt,
   RefreshCw,
   Share2,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
@@ -44,6 +49,21 @@ import type {
 type MobileTab = 'collect' | 'verify' | 'orders' | 'account';
 
 const QUICK_ETB_PRESETS = ['100', '250', '500', '1000'];
+const QUICK_NOTE_PRESETS = ['Invoice', 'Delivery', 'Subscription', 'Deposit'];
+
+function getCustomerInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'BG';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getAvatarTone(status: TransactionStatus): string {
+  if (status === 'paid') return 'bg-emerald-500/12 text-emerald-800 border-emerald-500/20';
+  if (status === 'submitted_for_confirmation') return 'bg-amber-500/14 text-amber-800 border-amber-500/25';
+  if (status === 'amount_mismatch' || status === 'failed') return 'bg-rose-500/12 text-rose-800 border-rose-500/20';
+  return 'bg-slate-900/6 text-slate-700 border-slate-900/10';
+}
 
 export function MobileCompanionApp() {
   const { user } = useAuth();
@@ -702,61 +722,103 @@ function AuthenticatedMobileApp() {
           >
             {activeTab === 'collect' && (
               <>
-                {/* Summary KPI Pair */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="glass-surface rounded-2xl p-3.5 sm:p-4 min-w-0">
-                    <p className="text-xs text-slate-500">Settled Volume</p>
-                    <p className="mt-1.5 text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 break-words">
-                      {formatEtb(settledEtb)}
-                    </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      ETB · {paidTransactions.length} paid
-                    </p>
+                {/* Hero Settled Balance Card (60/30/10 + Ambient Glow + Value > Label) */}
+                <div className="relative overflow-hidden glass-surface mobile-card-shadow rounded-3xl p-6 space-y-5">
+                  <div
+                    aria-hidden="true"
+                    className="mobile-emerald-glow absolute -top-12 -right-12 w-44 h-44 rounded-full"
+                  />
+                  <div className="relative flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-slate-900/60">
+                        Total Settled Volume
+                      </p>
+                      <p className="mt-2 text-3xl font-bold font-mono tabular-nums tracking-tight text-slate-900 break-words">
+                        {formatEtb(settledEtb)}
+                        <span className="ml-1.5 text-sm font-semibold text-slate-900/50">
+                          ETB
+                        </span>
+                      </p>
+                    </div>
+                    <span className="mobile-accent-tint inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold text-emerald-800 shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                      {paidTransactions.length} paid
+                    </span>
                   </div>
+
+                  {/* Interactive Awaiting SMS Nudge Strip */}
                   <button
                     type="button"
                     onClick={() => setActiveTab('verify')}
-                    className="glass-surface rounded-2xl p-3.5 sm:p-4 min-w-0 text-left hover:border-emerald-300 transition-colors"
+                    className={`relative w-full min-h-[52px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl transition-all active:scale-[0.99] text-left ${
+                      pendingSmsCount > 0
+                        ? 'bg-amber-500/10 border border-amber-500/25 hover:bg-amber-500/15'
+                        : 'mobile-accent-tint hover:bg-emerald-700/8'
+                    }`}
                   >
-                    <p className="text-xs text-slate-500">Awaiting SMS</p>
-                    <p className="mt-1.5 text-lg sm:text-xl font-bold font-mono tabular-nums text-amber-700">
-                      {pendingSmsCount}
-                    </p>
-                    <p className="text-[11px] font-medium text-emerald-700 mt-0.5">
-                      Tap to verify
-                    </p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          pendingSmsCount > 0
+                            ? 'bg-amber-500/15 text-amber-800'
+                            : 'bg-emerald-600/12 text-emerald-800'
+                        }`}
+                      >
+                        <MessageSquareText className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 leading-tight">
+                          {pendingSmsCount > 0
+                            ? `${pendingSmsCount} payment${pendingSmsCount === 1 ? '' : 's'} awaiting SMS`
+                            : 'SMS verifier ready'}
+                        </p>
+                        <p className="text-xs text-slate-900/60 truncate mt-0.5">
+                          {pendingSmsCount > 0
+                            ? 'Tap to confirm incoming Telebirr SMS'
+                            : 'Paste any incoming Telebirr SMS to verify'}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-900/45 shrink-0" />
                   </button>
                 </div>
 
-                {/* Quick Payment Link Form */}
-                <section className="glass-surface rounded-2xl p-4 sm:p-5 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <h1 className="text-base font-semibold text-slate-900">
-                        Quick Telebirr Request
-                      </h1>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Create and share a hosted ETB checkout link in seconds.
-                      </p>
-                    </div>
+                {/* Quick Payment Link Form (8-pt spacing + Selection Over Input) */}
+                <section className="glass-surface mobile-card-shadow rounded-3xl p-6 space-y-6">
+                  <div>
+                    <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+                      Quick Telebirr Request
+                    </h1>
+                    <p className="text-xs text-slate-900/60 mt-1">
+                      Tap a preset or enter an amount to share a hosted ETB link.
+                    </p>
                   </div>
 
                   {projects.length === 0 ? (
-                    <div className="p-4 glass-subtle rounded-xl text-xs text-slate-600 space-y-3">
-                      <p>
-                        No merchant projects are configured yet. Create your first project in the full console to start collecting Telebirr payments.
-                      </p>
+                    <div className="p-6 glass-subtle rounded-2xl text-center space-y-4">
+                      <div className="w-12 h-12 rounded-2xl mobile-accent-tint flex items-center justify-center mx-auto text-emerald-800">
+                        <CreditCard className="w-5 h-5" />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-slate-900">
+                          Set up your first Telebirr project
+                        </p>
+                        <p className="text-xs text-slate-900/60 leading-relaxed max-w-xs mx-auto">
+                          Create a project in the console to generate your keys and start collecting ETB payments here.
+                        </p>
+                      </div>
                       <Link
                         href="/console"
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl"
+                        className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white mobile-cta-emerald rounded-2xl transition-all"
                       >
                         Open Console to Create Project
+                        <ArrowUpRight className="w-4 h-4" />
                       </Link>
                     </div>
                   ) : (
-                    <form onSubmit={handleCreateQuickPayment} className="space-y-4">
+                    <form onSubmit={handleCreateQuickPayment} className="space-y-5">
                       {activeProject && activeProject.status !== 'active' && (
-                        <div className="p-3 text-xs font-medium text-amber-900 bg-amber-50/75 backdrop-blur-md border border-amber-200/80 rounded-xl">
+                        <div className="p-3.5 text-xs font-medium text-amber-900 bg-amber-50/80 border border-amber-200/80 rounded-2xl">
                           {activeProject.status === 'pending_approval'
                             ? 'Awaiting Master User (Amanueal_G) approval before this project can generate Telebirr payment links.'
                             : activeProject.status === 'rejected'
@@ -767,25 +829,28 @@ function AuthenticatedMobileApp() {
                       <div>
                         <label
                           htmlFor="mobile-collect-amount"
-                          className="block text-xs font-medium text-slate-700 mb-1.5"
+                          className="block text-xs font-medium text-slate-900/70 mb-2"
                         >
                           Amount (ETB)
                         </label>
-                        <div className="grid grid-cols-4 gap-2 mb-2">
-                          {QUICK_ETB_PRESETS.map((preset) => (
-                            <button
-                              key={preset}
-                              type="button"
-                              onClick={() => setAmountInput(preset)}
-                              className={`min-h-[40px] rounded-xl text-xs font-mono font-semibold border transition-colors ${
-                                amountInput === preset
-                                  ? 'bg-emerald-700 text-white border-emerald-700'
-                                  : 'bg-white/55 text-slate-700 border-white/75 hover:bg-white/85'
-                              }`}
-                            >
-                              {preset}
-                            </button>
-                          ))}
+                        <div className="grid grid-cols-4 gap-2 mb-3">
+                          {QUICK_ETB_PRESETS.map((preset) => {
+                            const active = amountInput === preset;
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => setAmountInput(preset)}
+                                className={`min-h-[44px] rounded-2xl text-xs font-mono font-semibold transition-all active:scale-[0.97] ${
+                                  active
+                                    ? 'mobile-cta-emerald text-white border border-transparent'
+                                    : 'mobile-accent-tint text-slate-900/85 hover:bg-emerald-700/10'
+                                }`}
+                              >
+                                {preset}
+                              </button>
+                            );
+                          })}
                         </div>
                         <input
                           id="mobile-collect-amount"
@@ -795,14 +860,14 @@ function AuthenticatedMobileApp() {
                           required
                           value={amountInput}
                           onChange={(e) => setAmountInput(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-base font-mono tabular-nums glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          className="w-full min-h-[52px] px-4 py-3 text-xl font-bold font-mono tabular-nums glass-input rounded-2xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="mobile-collect-customer"
-                          className="block text-xs font-medium text-slate-700 mb-1.5"
+                          className="block text-xs font-medium text-slate-900/70 mb-2"
                         >
                           Customer Name
                         </label>
@@ -813,31 +878,50 @@ function AuthenticatedMobileApp() {
                           value={customerNameInput}
                           onChange={(e) => setCustomerNameInput(e.target.value)}
                           placeholder="e.g. Abebe Bikila"
-                          className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          className="w-full min-h-[48px] px-4 py-3 text-sm glass-input rounded-2xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="mobile-collect-desc"
-                          className="block text-xs font-medium text-slate-700 mb-1.5"
+                          className="block text-xs font-medium text-slate-900/70 mb-2"
                         >
                           Note / Order Ref (optional)
                         </label>
+                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-2">
+                          {QUICK_NOTE_PRESETS.map((note) => {
+                            const selected = descInput === note;
+                            return (
+                              <button
+                                key={note}
+                                type="button"
+                                onClick={() => setDescInput(selected ? '' : note)}
+                                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-[0.97] ${
+                                  selected
+                                    ? 'bg-slate-900/85 text-white border border-slate-900'
+                                    : 'mobile-accent-tint text-slate-900/75'
+                                }`}
+                              >
+                                {note}
+                              </button>
+                            );
+                          })}
+                        </div>
                         <input
                           id="mobile-collect-desc"
                           type="text"
                           value={descInput}
                           onChange={(e) => setDescInput(e.target.value)}
                           placeholder="Invoice #402"
-                          className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          className="w-full min-h-[48px] px-4 py-3 text-sm glass-input rounded-2xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
                         />
                       </div>
 
                       {collectError && (
                         <div
                           role="alert"
-                          className="p-3 text-xs font-medium text-rose-700 bg-rose-50/75 backdrop-blur-md border border-rose-200/80 rounded-xl"
+                          className="p-3.5 text-xs font-medium text-rose-800 bg-rose-50/80 border border-rose-200/80 rounded-2xl"
                         >
                           {collectError}
                         </div>
@@ -846,7 +930,7 @@ function AuthenticatedMobileApp() {
                       <button
                         type="submit"
                         disabled={creatingLink || activeProject?.status !== 'active'}
-                        className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl transition-colors"
+                        className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold text-white mobile-cta-emerald disabled:opacity-60 rounded-2xl transition-all"
                       >
                         <PlusCircle className="w-4 h-4" />
                         {creatingLink ? 'Generating Link...' : 'Generate Telebirr Link'}
@@ -854,41 +938,56 @@ function AuthenticatedMobileApp() {
                     </form>
                   )}
 
+                  {/* Peak-End Celebratory Success Card */}
                   {latestCreatedTx && (
-                    <div className="p-4 bg-emerald-50/75 backdrop-blur-md border border-emerald-200/80 rounded-xl space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-semibold text-emerald-950">
-                            Ready for {latestCreatedTx.customerName}
-                          </p>
-                          <p className="text-sm font-mono font-bold text-emerald-800 tabular-nums">
-                            {formatEtb(latestCreatedTx.amount)} ETB
-                          </p>
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+                      className="relative overflow-hidden p-5 bg-emerald-50/80 backdrop-blur-md border border-emerald-500/25 rounded-2xl space-y-4"
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="mobile-emerald-glow absolute -top-10 -left-10 w-36 h-36 rounded-full"
+                      />
+                      <div className="relative flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-2xl bg-emerald-600/15 text-emerald-700 flex items-center justify-center shrink-0">
+                            <Sparkles className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-emerald-900 truncate">
+                              Link ready for {latestCreatedTx.customerName}
+                            </p>
+                            <p className="text-xl font-mono font-bold text-emerald-950 tabular-nums leading-tight mt-0.5">
+                              {formatEtb(latestCreatedTx.amount)}{' '}
+                              <span className="text-xs font-semibold text-emerald-800/75">
+                                ETB
+                              </span>
+                            </p>
+                          </div>
                         </div>
-                        <span className="text-[11px] font-mono text-emerald-800">
-                          {latestCreatedTx.txRef.slice(0, 14)}…
-                        </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="relative grid grid-cols-2 gap-2.5">
                         <button
                           type="button"
                           onClick={() => void handleShareCheckout(latestCreatedTx)}
-                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl"
+                          className="min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-white mobile-cta-emerald rounded-xl transition-all"
                         >
                           <Share2 className="w-3.5 h-3.5" />
                           {copiedId === `share-${latestCreatedTx.txRef}`
-                            ? 'Copied Link'
+                            ? 'Copied Link!'
                             : 'Share Link'}
                         </button>
                         <Link
                           href={getCheckoutPath(latestCreatedTx)}
-                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 glass-btn rounded-xl"
+                          className="min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-800 glass-btn rounded-xl"
                         >
-                          Open
+                          Open Checkout
                           <ArrowUpRight className="w-3.5 h-3.5" />
                         </Link>
                       </div>
-                    </div>
+                    </motion.div>
                   )}
                 </section>
               </>
@@ -960,34 +1059,53 @@ function AuthenticatedMobileApp() {
                     />
                   </div>
 
-                  {/* Live Extraction Preview */}
-                  <div className="p-3.5 glass-subtle rounded-xl space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Valid Incoming SMS</span>
-                      <span
-                        className={
-                          liveParsed.ok
-                            ? 'font-semibold text-emerald-700'
-                            : 'font-medium text-rose-700'
-                        }
+                  {/* Visual 3-Step SMS Extraction Readiness Strip */}
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      {
+                        label: 'SMS Format',
+                        value: liveParsed.ok ? 'Valid' : 'Waiting',
+                        ready: liveParsed.ok,
+                      },
+                      {
+                        label: 'Amount',
+                        value:
+                          liveParsed.amount !== null
+                            ? `${formatEtb(liveParsed.amount)}`
+                            : '—',
+                        ready: liveParsed.amount !== null,
+                      },
+                      {
+                        label: 'Telebirr Ref',
+                        value: liveParsed.referenceNumber
+                          ? liveParsed.referenceNumber.slice(0, 10)
+                          : '—',
+                        ready: Boolean(liveParsed.referenceNumber),
+                      },
+                    ].map((step) => (
+                      <div
+                        key={step.label}
+                        className={`p-3 rounded-2xl border transition-colors min-w-0 ${
+                          step.ready
+                            ? 'bg-emerald-500/8 border-emerald-500/25'
+                            : 'glass-subtle border-white/60'
+                        }`}
                       >
-                        {liveParsed.ok ? `Yes (${liveParsed.confidence})` : 'Waiting'}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Parsed Amount</span>
-                      <span className="font-mono font-semibold tabular-nums text-slate-900">
-                        {liveParsed.amount !== null
-                          ? `${formatEtb(liveParsed.amount)} ETB`
-                          : '—'}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Telebirr Ref</span>
-                      <span className="font-mono font-semibold text-slate-900">
-                        {liveParsed.referenceNumber || '—'}
-                      </span>
-                    </div>
+                        <div className="flex items-center gap-1">
+                          <CheckCircle2
+                            className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+                              step.ready ? 'text-emerald-700' : 'text-slate-300'
+                            }`}
+                          />
+                          <p className="text-[10px] font-medium text-slate-900/60 truncate">
+                            {step.label}
+                          </p>
+                        </div>
+                        <p className="mt-1 text-xs font-mono font-semibold text-slate-900 truncate">
+                          {step.value}
+                        </p>
+                      </div>
+                    ))}
                   </div>
 
                   {verifyBanner && (
@@ -1033,8 +1151,9 @@ function AuthenticatedMobileApp() {
                       !activeProject ||
                       activeProject.status !== 'active'
                     }
-                    className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl transition-colors"
+                    className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold text-white mobile-cta-emerald disabled:opacity-60 rounded-2xl transition-all"
                   >
+                    <CheckCircle2 className="w-4 h-4" />
                     {verifyingSms ? 'Verifying SMS...' : 'Verify & Issue Receipt'}
                   </button>
                 </form>
@@ -1104,13 +1223,28 @@ function AuthenticatedMobileApp() {
                 </div>
 
                 {filteredOrders.length === 0 ? (
-                  <div className="glass-surface rounded-2xl p-8 text-center space-y-2">
-                    <p className="text-sm font-medium text-slate-900">
-                      No matching Telebirr orders
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Create a payment link in the Collect tab or change your filter.
-                    </p>
+                  <div className="glass-surface mobile-card-shadow rounded-3xl p-8 text-center space-y-4">
+                    <div className="w-12 h-12 rounded-2xl mobile-accent-tint flex items-center justify-center mx-auto text-emerald-800">
+                      <Inbox className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-slate-900">
+                        No matching Telebirr orders
+                      </p>
+                      <p className="text-xs text-slate-900/60 max-w-xs mx-auto leading-relaxed">
+                        {orderFilter === 'all'
+                          ? 'Generate a payment link in Collect and it will appear here right away.'
+                          : 'Try switching filters or create a fresh payment request.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('collect')}
+                      className="min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white mobile-cta-emerald rounded-2xl transition-all"
+                    >
+                      <PlusCircle className="w-4 h-4" />
+                      Create Payment Link
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1119,47 +1253,55 @@ function AuthenticatedMobileApp() {
                       return (
                         <article
                           key={tx.txRef}
-                          className="glass-surface rounded-2xl p-4 space-y-3"
+                          className="glass-surface mobile-card-shadow rounded-3xl p-5 space-y-4"
                         >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold text-slate-900 truncate">
-                                {tx.customerName}
-                              </p>
-                              <p className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                                {tx.txRef}
-                              </p>
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                aria-hidden="true"
+                                className={`w-10 h-10 rounded-2xl border flex items-center justify-center text-xs font-bold shrink-0 ${getAvatarTone(
+                                  tx.status
+                                )}`}
+                              >
+                                {getCustomerInitials(tx.customerName)}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-slate-900 truncate">
+                                  {tx.customerName}
+                                </p>
+                                <p className="text-[11px] font-mono text-slate-900/55 truncate mt-0.5">
+                                  {tx.telebirrRefNumber || tx.txRef}
+                                </p>
+                              </div>
                             </div>
                             <div className="text-right shrink-0">
                               <p className="text-base font-bold font-mono tabular-nums text-slate-900">
-                                {formatEtb(tx.amount)} ETB
+                                {formatEtb(tx.amount)}
+                                <span className="ml-1 text-[11px] font-medium text-slate-900/55">
+                                  ETB
+                                </span>
                               </p>
-                              <div className="mt-0.5">
+                              <div className="mt-0.5 flex justify-end">
                                 <TransactionStatusText status={tx.status} />
                               </div>
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between gap-2 text-xs text-slate-500 border-t border-slate-100 pt-2.5">
-                            <span>
-                              Ref:{' '}
-                              <code className="font-mono text-slate-800">
-                                {tx.telebirrRefNumber || 'Pending'}
-                              </code>
-                            </span>
-                            {receipt && (
-                              <span className="font-mono text-emerald-800">
+                          {receipt && (
+                            <div className="flex items-center justify-between gap-2 text-xs text-slate-900/60 border-t border-slate-300/45 pt-3">
+                              <span>Issued Receipt</span>
+                              <span className="font-mono font-semibold text-emerald-800">
                                 {receipt.receiptNumber}
                               </span>
-                            )}
-                          </div>
+                            </div>
+                          )}
 
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <div className="flex flex-wrap items-center gap-2">
                             {tx.status === 'paid' && (
                               <button
                                 type="button"
                                 onClick={() => void handleOpenReceipt(tx)}
-                                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl"
+                                className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white mobile-cta-emerald rounded-2xl transition-all"
                               >
                                 <Receipt className="w-3.5 h-3.5" />
                                 View Receipt
@@ -1169,7 +1311,7 @@ function AuthenticatedMobileApp() {
                               <button
                                 type="button"
                                 onClick={() => handleFillPendingOrder(tx)}
-                                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-50/75 backdrop-blur-md border border-amber-200/80 hover:bg-amber-100 rounded-xl"
+                                className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-500/12 border border-amber-500/25 hover:bg-amber-500/18 rounded-2xl transition-colors"
                               >
                                 <Smartphone className="w-3.5 h-3.5" />
                                 Verify SMS
@@ -1177,7 +1319,7 @@ function AuthenticatedMobileApp() {
                             )}
                             <Link
                               href={getCheckoutPath(tx)}
-                              className="min-h-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 glass-btn rounded-xl"
+                              className="min-h-[46px] inline-flex items-center justify-center gap-1 px-4 py-2 text-xs font-semibold text-slate-800 glass-btn rounded-2xl"
                             >
                               Checkout
                               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1193,16 +1335,16 @@ function AuthenticatedMobileApp() {
 
             {activeTab === 'account' && (
               <section className="space-y-4">
-                <div className="glass-surface rounded-2xl p-5 space-y-4">
-                  <div className="flex items-center gap-3 pb-4 border-b border-slate-300/55">
-                    <div className="w-10 h-10 rounded-full bg-emerald-50/80 border border-emerald-200/80 flex items-center justify-center text-emerald-800 shrink-0">
-                      <ShieldCheck className="w-5 h-5" />
+                <div className="glass-surface mobile-card-shadow rounded-3xl p-6 space-y-5">
+                  <div className="flex items-center gap-4 pb-5 border-b border-slate-300/45">
+                    <div className="w-14 h-14 rounded-2xl mobile-accent-tint flex items-center justify-center text-emerald-800 text-base font-bold shrink-0">
+                      {getCustomerInitials(user.name)}
                     </div>
                     <div className="min-w-0">
-                      <h1 className="text-base font-semibold text-slate-900 truncate">
+                      <h1 className="text-lg font-semibold text-slate-900 truncate">
                         {user.name}
                       </h1>
-                      <p className="text-xs text-slate-500 truncate">
+                      <p className="text-xs text-slate-900/60 truncate mt-0.5">
                         {user.username} · {orgName}
                       </p>
                     </div>
@@ -1279,7 +1421,7 @@ function AuthenticatedMobileApp() {
         aria-label="Mobile companion navigation"
         className="fixed bottom-0 left-0 right-0 z-40 glass-bar-bottom pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="max-w-3xl mx-auto grid grid-cols-4 h-[60px] px-1">
+        <div className="max-w-3xl mx-auto grid grid-cols-4 h-[64px] px-2 items-center">
           {(
             [
               { id: 'collect', label: 'Collect', icon: CreditCard },
@@ -1296,14 +1438,23 @@ function AuthenticatedMobileApp() {
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => setActiveTab(item.id)}
-                className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center gap-0.5 transition-colors rounded-lg ${
+                className={`relative min-h-[48px] min-w-0 flex flex-col items-center justify-center gap-0.5 transition-colors rounded-2xl ${
                   isActive
-                    ? 'text-emerald-700 font-semibold'
-                    : 'text-slate-500 hover:text-slate-900'
+                    ? 'text-emerald-800 font-semibold'
+                    : 'text-slate-900/55 hover:text-slate-900'
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0" />
-                <span className="text-[11px] leading-tight tracking-tight truncate max-w-full px-0.5">{item.label}</span>
+                {isActive && (
+                  <motion.span
+                    layoutId="mobile-companion-tab-indicator"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-x-1.5 inset-y-1 rounded-2xl bg-emerald-600/10 border border-emerald-600/15 -z-10"
+                  />
+                )}
+                <Icon className="w-[19px] h-[19px] shrink-0" />
+                <span className="text-[11px] leading-tight tracking-tight truncate max-w-full px-1">
+                  {item.label}
+                </span>
               </button>
             );
           })}

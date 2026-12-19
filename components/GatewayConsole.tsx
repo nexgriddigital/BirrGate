@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   BookOpen,
@@ -1059,7 +1060,7 @@ function AuthenticatedConsole() {
         aria-label="Mobile bottom tabs"
         className="md:hidden fixed inset-x-0 bottom-0 z-30 glass-bar-bottom pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-5 h-[60px] px-1">
+        <div className="grid grid-cols-5 h-[64px] px-1.5 items-center">
           {(
             [
               { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -1077,12 +1078,19 @@ function AuthenticatedConsole() {
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => setActiveTab(item.id)}
-                className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-medium transition-colors rounded-lg ${
+                className={`relative min-h-[48px] min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-medium transition-colors rounded-2xl ${
                   isActive
-                    ? 'text-emerald-700'
-                    : 'text-slate-500 hover:text-slate-900'
+                    ? 'text-emerald-800 font-semibold'
+                    : 'text-slate-900/55 hover:text-slate-900'
                 }`}
               >
+                {isActive && (
+                  <motion.span
+                    layoutId="console-mobile-tab-indicator"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-x-1 inset-y-1 rounded-2xl bg-emerald-600/10 border border-emerald-600/15 -z-10"
+                  />
+                )}
                 <Icon className="w-[18px] h-[18px] shrink-0" />
                 <span className="truncate max-w-full px-0.5">{item.label}</span>
               </button>
